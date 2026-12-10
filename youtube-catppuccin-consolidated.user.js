@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.3.2
+// @version      1.3.3
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, plus a bundled copy of Tabview YouTube Totara 5.0.217 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -117,20 +117,68 @@ function ctpFaviconMain() {
   window.addEventListener('pageshow', reassert, { passive: true });
 }
 
-// Hype button beside Share and Save. YouTube puts Hype in a teaser card under
-// the channel row, which the Stylus theme hides to fit the page on one screen.
-// While that card is hidden, this adds a matching button after Save that
-// mirrors the real one's label, icon and disabled state and clicks it.
+// Hype button beside Share and Save. YouTube offers Hype in one of two places:
+// - an entry in the "..." menu: this turns it into a row button after Save,
+//   built from the entry's own text, icon and action, so YouTube draws and
+//   handles it like Share and Save (and still overflows it if space runs out);
+// - a teaser card under the channel row, which the Stylus theme hides to fit
+//   the page on one screen: while hidden, a matching button stands in for it.
 // Runs in the page, alongside the favicon code.
 function ctpHypeMain() {
   'use strict';
 
   const ID = 'ctp-hype-button';
   const BASE = 'ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM';
+  const promoted = new WeakSet();
+
+  const isHypeEntry = (item) => {
+    const r = item?.menuServiceItemRenderer;
+    if (!r) return false;
+    const text = (r.text?.runs || []).map((t) => t.text).join('') || r.text?.simpleText || '';
+    return /^hype/i.test(text.trim()) || r.icon?.iconType === 'STAR_SHOOTING';
+  };
+  const isSave = (item) => /"PLAYLIST_ADD"/.test(JSON.stringify(item?.menuFlexibleItemRenderer?.topLevelButton || {}));
+
+  function promoteMenuEntry(menu) {
+    const data = menu.data;
+    if (!data || promoted.has(data) || !Array.isArray(data.items) || !Array.isArray(data.flexibleItems)) return;
+    promoted.add(data);
+    const entry = data.items.find(isHypeEntry);
+    if (!entry) return;
+    const r = entry.menuServiceItemRenderer;
+    const label = ((r.text?.runs || []).map((t) => t.text).join('') || r.text?.simpleText || 'Hype').trim();
+    // Labelled only if Save is, so it matches the buttons beside it
+    const save = data.flexibleItems.find(isSave);
+    const labelled = !!save?.menuFlexibleItemRenderer?.topLevelButton?.buttonViewModel?.title;
+    const button = {
+      menuFlexibleItemRenderer: {
+        menuItem: entry,
+        topLevelButton: {
+          buttonViewModel: {
+            iconName: r.icon?.iconType || 'STAR_SHOOTING',
+            title: labelled ? label : undefined,
+            onTap: { innertubeCommand: r.serviceEndpoint },
+            accessibilityText: label,
+            style: 'BUTTON_VIEW_MODEL_STYLE_MONO',
+            type: 'BUTTON_VIEW_MODEL_TYPE_TONAL',
+            buttonSize: 'BUTTON_VIEW_MODEL_SIZE_DEFAULT',
+            isFullWidth: false,
+            tooltip: label,
+          },
+        },
+      },
+    };
+    const flexible = data.flexibleItems.slice();
+    flexible.splice(flexible.findIndex(isSave) + 1, 0, button);
+    const next = Object.assign({}, data, { items: data.items.filter((i) => i !== entry), flexibleItems: flexible });
+    promoted.add(next);
+    menu.data = next;
+  }
 
   function sync() {
-    const real = document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button');
     const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
+    if (menu) promoteMenuEntry(menu);
+    const real = document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button');
     let host = document.getElementById(ID);
     // Only stand in while the real button is hidden
     if (!real || !menu || real.getClientRects().length > 0) { host?.remove(); return; }
