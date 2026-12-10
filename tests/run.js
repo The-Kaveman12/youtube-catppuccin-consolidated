@@ -37,6 +37,17 @@ async function normalVideo() {
     check('Info tab shows views and date only', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(s.stats));
     check('no errors from the userscript', !logs.some((l) => /^(error|pageerror)/.test(l)), logs.join(' | '));
     await shot(page, 'normal-video');
+
+    // Each Tabview tab opens and fills with its content
+    for (const [tab, content] of [['#tab-comments', 'ytd-comment-thread-renderer'], ['#tab-videos', 'yt-lockup-view-model, ytd-compact-video-renderer']]) {
+      await page.click(`#right-tabs [tyt-tab-content="${tab}"]`);
+      const loaded = await page.waitForFunction(([t, c]) => {
+        const pane = document.querySelector('#right-tabs ' + t);
+        return pane && !pane.classList.contains('tab-content-hidden') && pane.querySelector(c);
+      }, [tab, content], { timeout: 20000 }).then(() => true, () => false);
+      check(`Tabview ${tab.slice(5)} tab opens and loads`, loaded);
+    }
+    await shot(page, 'tabview-videos-tab');
   } finally { await browser.close(); }
 }
 

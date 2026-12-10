@@ -39,7 +39,7 @@ After changing either file, bump its `@version` (Stylus and ScriptCat only updat
 cd tests
 npm install
 npm run setup    # downloads the test browser, once
-npm test         # page fits one screen, favicon, Info tab line, chat pill, Hype button
+npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button
 npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
 ```
 
@@ -52,5 +52,20 @@ is published than the copy bundled in the userscript.
 
 ## Credits
 
-- [Catppuccin userstyles](https://github.com/catppuccin/userstyles): the YouTube userstyle this theme is forked from (MIT).
-- [Tabview YouTube Totara](https://github.com/tabview-youtube/Tabview-YouTube-Totara) by CY Fung: bundled unmodified in the userscript (MIT).
+### Tabview YouTube Totara, by CY Fung
+
+The tabbed sidebar (Info, Comments, Videos) is **Tabview YouTube Totara**, written by
+**CY Fung** ([cyfung1031](https://github.com/cyfung1031)). Version **5.1.1** is bundled in
+`youtube-catppuccin-consolidated.user.js` (Part 2), unmodified, under its MIT License, with its copyright notice
+kept at the top of the bundled code. All tab functionality is CY Fung's work; this project only themes it and
+adjusts the layout around it.
+
+- Source and issues: [tabview-youtube/Tabview-YouTube-Totara](https://github.com/tabview-youtube/Tabview-YouTube-Totara)
+- Releases: [Greasy Fork, script 501249](https://greasyfork.org/scripts/501249)
+
+If you'd rather run Tabview on its own, install it from Greasy Fork; just don't run it alongside this userscript.
+
+### Catppuccin
+
+The theme is forked from the YouTube userstyle in [catppuccin/userstyles](https://github.com/catppuccin/userstyles)
+(MIT), by the Catppuccin team, using the [Catppuccin](https://github.com/catppuccin/catppuccin) palette.
