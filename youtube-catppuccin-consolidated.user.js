@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.5.1
-// @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
+// @version      1.6.0
+// @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/assets/icon-128.png
@@ -178,6 +178,92 @@ function ctpPageMain() {
     menu.data = next;
   }
 
+  // ----- Home filter bar: collapsed by default, custom feeds hidden -----
+  // Collapsed shows "All" (plus the selected filter, if it's another one) and
+  // a toggle chip; the toggle expands to every filter and back. Each visit to
+  // the home page starts collapsed. Chips for custom feeds are always hidden
+  // unless one is the selected filter.
+  const BAR = 'ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer';
+  const CHIP = '#chips > yt-chip-cloud-chip-renderer';
+  const BAR_STYLE_ID = 'ctp-home-chips-style';
+  const TOGGLE_ID = 'ctp-chip-toggle';
+
+  function barStyle() {
+    if (document.getElementById(BAR_STYLE_ID) || !document.head) return;
+    const style = document.createElement('style');
+    style.id = BAR_STYLE_ID;
+    // The chips flow straight in the bar's row (their scrolling strip is
+    // flattened), so collapsed they sit beside the toggle and expanded they
+    // wrap onto more rows with the toggle after the last one. YouTube indents
+    // only the first chip; the indent moves to the row (as a transparent
+    // border, which adds to the row's own padding) so wrapped rows line up.
+    style.textContent = `
+      ${BAR} :is(#scroll-container, #chips) { display: contents !important; }
+      ${BAR} :is(#left-arrow, #right-arrow, #filter:empty) { display: none !important; }
+      ${BAR} #chips-content { flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; padding-bottom: 12px;
+        border-left: var(--yt-feed-filter-chip-bar-margin-left-first-item, 24px) solid transparent; }
+      ${BAR} ${CHIP} { margin: 0 !important; }
+      ${BAR} ${CHIP}[data-ctp-custom-feed]:not([selected]) { display: none !important; }
+      ${BAR}[data-ctp-chips="collapsed"] ${CHIP}:not([selected]):not(:first-of-type) { display: none !important; }
+      #${TOGGLE_ID} { display: flex; flex: none; }
+      #${TOGGLE_ID}[hidden] { display: none; }`;
+    document.head.append(style);
+  }
+
+  const isCustomFeed = (chip) => /custom[\s_-]?feed/i.test(JSON.stringify(chip.data || {}));
+
+  function homeChips() {
+    const bar = document.querySelector(BAR);
+    if (!bar) return;
+    barStyle();
+    for (const chip of bar.querySelectorAll(CHIP)) {
+      chip.toggleAttribute('data-ctp-custom-feed', isCustomFeed(chip));
+    }
+    if (!bar.hasAttribute('data-ctp-chips')) bar.setAttribute('data-ctp-chips', 'collapsed');
+
+    let toggle = bar.querySelector('#' + TOGGLE_ID);
+    const scroller = bar.querySelector('#scroll-container');
+    if (!scroller) return;
+    if (!toggle) {
+      // Built from YouTube's own chip markup so it looks like the other chips
+      const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+      const button = el('button', 'ytChipShapeButtonReset',
+        el('div', 'ytChipShapeChip ytChipShapeInactive ytChipShapeOnlyTextPadding', el('div', 'ytChipShapeText')));
+      const shape = el('chip-shape', 'ytChipShapeHost', button);
+      shape.setAttribute('role', 'presentation');
+      toggle = el('div', '', shape);
+      toggle.id = TOGGLE_ID;
+      button.addEventListener('click', () => {
+        const bar = toggle.closest('ytd-feed-filter-chip-bar-renderer');
+        bar.setAttribute('data-ctp-chips', bar.getAttribute('data-ctp-chips') === 'collapsed' ? 'expanded' : 'collapsed');
+        homeChips();
+      });
+    }
+    if (toggle.previousElementSibling !== scroller) scroller.after(toggle);
+
+    const collapsed = bar.getAttribute('data-ctp-chips') === 'collapsed';
+    const chips = [...bar.querySelectorAll(CHIP)];
+    const shown = chips.filter((c, i) => i === 0 || c.hasAttribute('selected')).length;
+    const more = chips.filter((c) => !(c.hasAttribute('data-ctp-custom-feed') && !c.hasAttribute('selected'))).length - shown;
+    toggle.hidden = more <= 0;
+    const label = collapsed ? `${more} more` : 'Show less';
+    const text = toggle.querySelector('.ytChipShapeText');
+    if (text.textContent !== label) text.textContent = label;
+    toggle.querySelector('button').setAttribute('aria-expanded', String(!collapsed));
+
+    // The visible bar is pinned under the header and only a placeholder holds
+    // its place in the page: grow the placeholder with the wrapped rows so they
+    // push the videos down instead of covering them
+    const height = collapsed ? 0 : Math.ceil(bar.querySelector('#chips-wrapper')?.getBoundingClientRect().height || 0);
+    const want = height > 56 ? height + 'px' : '';
+    if (bar.style.height !== want) bar.style.height = want;
+  }
+
+  // Each visit to the home page starts collapsed
+  document.addEventListener('yt-navigate-finish', () => {
+    if (location.pathname === '/') document.querySelector(BAR)?.setAttribute('data-ctp-chips', 'collapsed');
+  }, { passive: true });
+
   // ----- Scheduler -----
   // One pass every second, plus one on navigation. Each step returns early
   // when nothing changed. Tabview fills its tabs on its own schedule and
@@ -185,9 +271,13 @@ function ctpPageMain() {
   // relying on events that may not fire.
   function tick() {
     try { favicon(); } catch (e) { log('favicon update failed', e); }
-    if (document.hidden || location.pathname !== '/watch') return;
-    try { stats(); } catch (e) { log('views/date update failed', e); }
-    try { hype(); } catch (e) { log('could not move the Hype button', e); }
+    if (document.hidden) return;
+    if (location.pathname === '/') {
+      try { homeChips(); } catch (e) { log('home filter bar update failed', e); }
+    } else if (location.pathname === '/watch') {
+      try { stats(); } catch (e) { log('views/date update failed', e); }
+      try { hype(); } catch (e) { log('could not move the Hype button', e); }
+    }
   }
   const reassert = () => { assertUntil = Date.now() + ASSERT_WINDOW_MS; tick(); };
 

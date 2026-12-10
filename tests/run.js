@@ -132,9 +132,82 @@ async function hypeButton() {
   } finally { await browser.close(); }
 }
 
+// The home filter bar only appears for signed-in viewers, so build one with
+// YouTube's own component and chips like a real bar, including a custom feed.
+async function homeFilterBar() {
+  // HOME_WIDTH narrows the window so the chips themselves have to wrap
+  const { browser, page } = await open('https://www.youtube.com/', { waitFor: 'ytd-browse[page-subtype="home"]', width: +(process.env.HOME_WIDTH || 1918) });
+  try {
+    const names = ['All', 'Custom feed 1', 'Gaming', 'Music', 'Podcasts', 'Trailers', 'Balatro', "Five Nights at Freddy's 3", 'Mixes',
+      'Audio commentaries', 'Loops', 'Rocket League', 'Live', 'Media theories', 'Synthesizers', 'Memes', 'New-Age Music'];
+    await page.evaluate((names) => {
+      const home = document.querySelector('ytd-browse[page-subtype="home"]');
+      const bar = document.createElement('ytd-feed-filter-chip-bar-renderer');
+      bar.data = { contents: names.map((t, i) => ({ chipCloudChipRenderer: { text: { runs: [{ text: t }] }, isSelected: i === 0 } })) };
+      (home.querySelector('#primary') || home).prepend(bar);
+    }, names);
+    await page.waitForTimeout(2500);
+    const state = () => page.evaluate(() => {
+      const bar = document.querySelector('ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer');
+      const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+      const chips = [...bar.querySelectorAll('#chips > yt-chip-cloud-chip-renderer')].filter((c) => c.getClientRects().length)
+        .map((c) => ({ text: c.textContent.trim(), ...box(c) }));
+      const t = bar.querySelector('#ctp-chip-toggle');
+      return { chips, toggle: t && t.getClientRects().length ? { text: t.textContent.trim(), ...box(t) } : null };
+    });
+    const visible = (s) => s.chips.map((c) => c.text).join(', ');
+    const expected = names.filter((n) => !/custom feed/i.test(n));
+
+    let s = await state();
+    check('home bar starts collapsed', visible(s) === 'All' && s.toggle?.text === `${expected.length - 1} more`, `${visible(s)} | ${s.toggle?.text}`);
+    if (s.toggle) {
+      const all = s.chips[0];
+      check('toggle chip matches the chips beside it', near(s.toggle.h, all.h) && near(s.toggle.y, all.y) && near(s.toggle.x - (all.x + all.w), 12),
+        `h ${s.toggle.h}/${all.h}, gap ${(s.toggle.x - (all.x + all.w)).toFixed(1)}`);
+    }
+    await shot(page, 'home-bar-collapsed');
+
+    await page.click('#ctp-chip-toggle button');
+    await page.waitForTimeout(500);
+    s = await state();
+    check('toggle expands to every filter except the custom feed', visible(s) === expected.join(', ') && s.toggle?.text === 'Show less', `${s.chips.length} chips | ${s.toggle?.text}`);
+    const width = await page.evaluate(() => innerWidth);
+    const last = s.chips[s.chips.length - 1];
+    const rows = new Set([...s.chips, s.toggle].map((c) => Math.round(c.y))).size;
+    check('expanded chips wrap with nothing cut off', [...s.chips, s.toggle].every((c) => c.x >= 0 && c.x + c.w <= width), `${rows} rows at ${width}px`);
+    check('"Show less" comes after the last chip', s.toggle && (s.toggle.y > last.y + 1 || (near(s.toggle.y, last.y) && s.toggle.x > last.x)),
+      `toggle ${Math.round(s.toggle?.x)},${Math.round(s.toggle?.y)} last ${Math.round(last.x)},${Math.round(last.y)}`);
+    check('wrapped rows line up on the left', near(Math.min(...[...s.chips, s.toggle].filter((c) => c.y > s.chips[0].y + 1).map((c) => c.x)), s.chips[0].x),
+      `row 1 starts ${Math.round(s.chips[0].x)}, row 2 starts ${Math.round(Math.min(...[...s.chips, s.toggle].filter((c) => c.y > s.chips[0].y + 1).map((c) => c.x)))}`);
+    const room = await page.evaluate(() => {
+      const bar = document.querySelector('ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer');
+      return [bar.getBoundingClientRect().height, bar.querySelector('#chips-wrapper').getBoundingClientRect().height];
+    });
+    check('page makes room for the extra rows', room[0] >= room[1] - 1, `placeholder ${room[0]} / bar ${room[1]}`);
+    await shot(page, 'home-bar-expanded');
+
+    await page.click('#ctp-chip-toggle button');
+    await page.waitForTimeout(500);
+    s = await state();
+    check('"Show less" collapses it again', visible(s) === 'All');
+
+    await page.evaluate(() => { document.querySelector('ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer #chips').selected = 2; });
+    await page.waitForTimeout(1500);
+    s = await state();
+    check('a selected filter stays visible while collapsed', visible(s) === 'All, Gaming' && s.toggle?.text === `${expected.length - 2} more`, `${visible(s)} | ${s.toggle?.text}`);
+
+    await page.click('#ctp-chip-toggle button');
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('yt-navigate-finish')));
+    await page.waitForTimeout(500);
+    check('returning to the home page collapses it', (await state()).toggle?.text?.endsWith('more'));
+  } finally { await browser.close(); }
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  for (const t of [normalVideo, shortWindow, streamChatPill, hypeButton]) {
+  // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
+  const all = [normalVideo, shortWindow, streamChatPill, hypeButton, homeFilterBar];
+  for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }
   }

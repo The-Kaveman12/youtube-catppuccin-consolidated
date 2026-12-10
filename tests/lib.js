@@ -50,7 +50,7 @@ async function requiredLib() {
   return requireCache;
 }
 
-async function open(url, { width = 1918, height = 960, scale = 1, theme = true, script = true } = {}) {
+async function open(url, { width = 1918, height = 960, scale = 1, theme = true, script = true, waitFor = 'ytd-watch-flexy' } = {}) {
   const browser = await firefox.launch();
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: 'en-US' });
   await context.addCookies([
@@ -79,7 +79,7 @@ async function open(url, { width = 1918, height = 960, scale = 1, theme = true, 
   page.on('console', (m) => { if (/Catppuccin|USERSCRIPT|Trusted Types|injection sink/i.test(m.text())) logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('ytd-watch-flexy', { timeout: 60000 });
+  await page.waitForSelector(waitFor, { timeout: 60000 });
   if (theme) {
     const css = await themeCss();
     await page.evaluate((text) => {

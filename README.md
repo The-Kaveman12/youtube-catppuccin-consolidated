@@ -24,6 +24,7 @@ includes it, and two copies conflict.
 - A watch page that fits on one screen (the left column scrolls on its own if the window is too short), with a
   pill to reopen a closed live chat replay.
 - An accent-colored favicon and browser theme color.
+- A home page filter bar that starts collapsed (expand it with the "N more" chip), with custom feed chips hidden.
 - On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
 - Optional: hide the voice search and Create buttons; keep YouTube's black background.
 
@@ -39,7 +40,7 @@ After changing either file, bump its `@version` (Stylus and ScriptCat only updat
 cd tests
 npm install
 npm run setup    # downloads the test browser, once
-npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button
+npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button, home filter bar
 npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
 ```
 
