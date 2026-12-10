@@ -1,0 +1,52 @@
+# Weekly check for a newer Tabview YouTube Totara than the copy bundled in the
+# userscript. Opens one issue per new version; updating the bundle is manual
+# (see the Part 2 banner in youtube-catppuccin-consolidated.user.js).
+name: Tabview update check
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          meta='https://update.greasyfork.org/scripts/501249/Tabview%20YouTube%20Totara.meta.js'
+          latest=$(curl -fsSL "$meta" | sed -n 's|^// @version *||p' | head -1 | tr -d '\r ')
+          bundled=$(sed -n 's|^// Part 2: Tabview YouTube Totara \([0-9.]*\) .*|\1|p' youtube-catppuccin-consolidated.user.js | head -1 | tr -d '\r')
+          echo "Bundled: $bundled  Latest: $latest"
+          if [ -z "$latest" ] || [ -z "$bundled" ]; then
+            echo "::error::Could not read one of the versions"
+            exit 1
+          fi
+          newest=$(printf '%s\n%s\n' "$bundled" "$latest" | sort -V | tail -1)
+          if [ "$latest" = "$bundled" ] || [ "$newest" = "$bundled" ]; then
+            echo "Bundled copy is up to date."
+            exit 0
+          fi
+          title="Tabview YouTube Totara $latest is available (bundled: $bundled)"
+          if [ -n "$(gh issue list --state all --search "\"Tabview YouTube Totara $latest\" in:title" --json number --jq '.[].number')" ]; then
+            echo "An issue for $latest already exists."
+            exit 0
+          fi
+          gh issue create --title "$title" --body "$(cat <<BODY
+          A newer Tabview YouTube Totara has been published: **$latest** (this repo bundles **$bundled**).
+
+          - Release: https://greasyfork.org/scripts/501249
+          - Source: https://update.greasyfork.org/scripts/501249/Tabview%20YouTube%20Totara.user.js
+
+          To update: replace everything below the Part 2 banner in \`youtube-catppuccin-consolidated.user.js\` with the new release's code (everything after its \`// ==/UserScript==\` line), copy any changed \`@grant\` / \`@require\` / \`@exclude\` lines into the header, update the version in the banner, bump \`@version\`, then run the tests in \`tests/\`.
+          BODY
+          )"

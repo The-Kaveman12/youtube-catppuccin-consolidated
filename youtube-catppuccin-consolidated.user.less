@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Catppuccin Consolidated
 @namespace https://kaleb.sh/yt-consolidated
-@version 1.4.7
+@version 1.5.0
 @homepageURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
 @supportURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
@@ -107,7 +107,6 @@
         --t9bc0b740242da017: mix(@accent, @base, 40%); // suggested-action-hover
         --td545df04e2c659d7: @red; // error-indicator
         --t854c79338d8ca8a7: @red; // error-indicator
-        --t8533f30445e4a126: @red; // error-indicator
         --t5208fd177a788cfa: @red; // text-error
         --t3f3bdb4140d3ead7: @peach; // text-warning
         --tf0a0d1154827847f: fade(@peach, 20%); // background-warning
@@ -1520,8 +1519,8 @@
       }
     }
 
-    // Tighten the spacing under the player so the title, channel row and
-    // views/date line fit in the viewport without scrolling the page.
+    // Tighten the spacing under the player so the title and the channel and
+    // button row fit in the viewport without scrolling the page.
     & when (@compactWatch = 1) {
       ytd-watch-flexy[is-two-columns_][hide-default-text-inline-expander]:not([theater]):not([fullscreen]) {
         --tyt-bottom-watch-metadata-margin: 4px !important;
@@ -1536,11 +1535,21 @@
           margin-bottom: 0 !important;
         }
         // Pin the two columns to the viewport so a few stray pixels below
-        // the fold can't make the page scroll.
-        &:not([full-bleed-player]) #columns.ytd-watch-flexy {
-          height: calc(100vh - var(--ytd-toolbar-height, 56px)) !important;
-          min-height: 0 !important;
-          overflow-y: clip !important;
+        // the fold can't make the page scroll. If the window is too short for
+        // the video and the rows under it, the left column scrolls on its own
+        // (scrollbar hidden) so nothing is cut off out of reach.
+        &:not([full-bleed-player]) {
+          #columns.ytd-watch-flexy {
+            height: calc(100vh - var(--ytd-toolbar-height, 56px)) !important;
+            min-height: 0 !important;
+            overflow-y: clip !important;
+          }
+          #primary.ytd-watch-flexy {
+            max-height: 100%;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: none;
+          }
         }
         #bottom-row #description.ytd-watch-metadata > #description-inner.ytd-watch-metadata {
           margin: 2px 12px !important;

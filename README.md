@@ -21,12 +21,34 @@ includes it, and two copies conflict.
 - Catppuccin colors across YouTube, using your chosen flavor and accent, including YouTube's newer color tokens.
 - Accent-colored progress bar, scrubber, volume knob, tab underline, chips and Subscribe button.
 - Tabview tabs (Info, Comments, Videos) themed to match, with the views and date moved into the Info tab.
-- A watch page that fits on one screen, with a pill to reopen a closed live chat replay.
+- A watch page that fits on one screen (the left column scrolls on its own if the window is too short), with a
+  pill to reopen a closed live chat replay.
 - An accent-colored favicon and browser theme color.
-- The Hype button kept beside Share and Save instead of in the "…" menu.
+- On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
 - Optional: hide the voice search and Create buttons; keep YouTube's black background.
 
 Options are in the theme's settings in Stylus.
+
+## Development
+
+After changing either file, bump its `@version` (Stylus and ScriptCat only update when it increases) and push.
+
+`tests/` holds browser checks that run the theme and userscript against live YouTube in Firefox:
+
+```sh
+cd tests
+npm install
+npm run setup    # downloads the test browser, once
+npm test         # page fits one screen, favicon, Info tab line, chat pill, Hype button
+npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
+```
+
+`npm test` uses two videos that can be swapped with `VIDEO=<id>` and `STREAM=<id of a stream replay with chat>`.
+The Hype check reproduces Hype's data, since YouTube only shows Hype to signed-in viewers. Screenshots are saved
+in `tests/output/`.
+
+A weekly GitHub Action (`.github/workflows/tabview-update.yml`) opens an issue when a newer Tabview YouTube Totara
+is published than the copy bundled in the userscript.
 
 ## Credits
 

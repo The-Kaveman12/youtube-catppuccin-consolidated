@@ -1,0 +1,14 @@
+{
+  "name": "youtube-catppuccin-consolidated-tests",
+  "private": true,
+  "description": "Browser checks for the theme and userscript against live YouTube",
+  "scripts": {
+    "setup": "npx playwright install firefox",
+    "test": "node run.js",
+    "tokens": "node tokens.js"
+  },
+  "devDependencies": {
+    "less": "^4.2.0",
+    "playwright": "^1.50.0"
+  }
+}

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.3.3
+// @version      1.4.0
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, plus a bundled copy of Tabview YouTube Totara 5.0.217 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -22,32 +22,45 @@
 // ==/UserScript==
 
 // =====================================================================
-// Part 1: Catppuccin favicon + theme-color
+// Part 1: Catppuccin page features
 // =====================================================================
+// - Favicon and theme-color in the theme's accent colour.
+// - Views and upload date copied onto the Tabview Info tab as
+//   data-ctp-stats. The Stylus theme shows them at the top of the tab and
+//   hides the bar under the player only once the attribute exists, so if
+//   this can't read them the bar stays where it was.
+// - Hype beside Share and Save. On videos that offer it, Hype is an entry in
+//   the "..." menu; this turns it into a row button after Save, built from
+//   the entry's own text, icon and action, so YouTube draws and handles it
+//   like the buttons beside it (and still overflows it if space runs out).
+//
+// Runs in the page rather than the userscript sandbox (the bundled Tabview
+// needs the sandbox for GM_*), so it can read YouTube's button data and the
+// browser accepts its favicon. One scheduler drives all three.
 
-// The icon code runs in the page itself rather than in the userscript sandbox
-// (which the rest of this script needs for GM_*). It is injected the same way
-// Tabview injects its own page code.
-
-function ctpFaviconMain() {
+function ctpPageMain() {
   'use strict';
 
-  // ----- Constants -----
-  // Fallbacks (Mocha mauve/base) used until the Stylus theme's variables are readable
+  const root = document.documentElement;
+  root.setAttribute('data-ctp-page', 'page');
+  const log = (what, e) => console.error('[YouTube Catppuccin] ' + what, e);
+
+  // ----- Favicon + theme-color -----
+  // Fallbacks (Mocha mauve/base) until the Stylus theme's variables are readable
   const FALLBACK_ACCENT = '#cba6f7';
   const FALLBACK_BASE = '#1e1e2e';
   const META_ID = 'yt-ctp-theme-color';
   const ICON_ID = 'yt-ctp-favicon';
-  const ICON_SELECTOR = 'link[rel~="icon"], link[rel="shortcut icon"], link[rel*="icon"]';
+  const ICON_SELECTOR = 'link[rel*="icon"]';
   // How long after a page load or navigation the icon keeps being re-asserted
   const ASSERT_WINDOW_MS = 20000;
 
-  document.documentElement.setAttribute('data-ctp-favicon', 'page');
+  let assertUntil = Date.now() + ASSERT_WINDOW_MS;
+  let lastIcon = '';
 
-  // ----- Helpers -----
   const readVar = (name, fallback) => {
     try {
-      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+      return getComputedStyle(root).getPropertyValue(name).trim() || fallback;
     } catch (e) {
       return fallback;
     }
@@ -57,99 +70,91 @@ function ctpFaviconMain() {
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect rx='10' ry='10' x='2' y='6' width='44' height='36' fill='${accent}'/><polygon points='20,16 34,24 20,32' fill='${base}'/></svg>`
   );
 
-  let assertUntil = Date.now() + ASSERT_WINDOW_MS;
-  let lastIcon = '';
-  let logged = false;
-
-  function apply() {
+  function favicon() {
     const head = document.head;
     if (!head) return;
     const accent = readVar('--ctp-accent', FALLBACK_ACCENT);
-    const base = readVar('--ctp-base', FALLBACK_BASE);
 
     let meta = document.getElementById(META_ID);
     if (!meta) {
       meta = document.createElement('meta');
       meta.id = META_ID;
       meta.name = 'theme-color';
-      head.insertBefore(meta, head.firstChild);
+      head.prepend(meta);
     }
     if (meta.content !== accent) meta.content = accent;
 
     // Remove competing icons so the browser picks ours
     let removed = 0;
-    for (const el of Array.from(head.querySelectorAll(ICON_SELECTOR))) {
+    for (const el of head.querySelectorAll(ICON_SELECTOR)) {
       if (el.id !== ICON_ID) { el.remove(); removed++; }
     }
+    const icon = buildIcon(accent, readVar('--ctp-base', FALLBACK_BASE));
     let link = document.getElementById(ICON_ID);
-    const icon = buildIcon(accent, base);
-    const stale = !link || removed > 0 || icon !== lastIcon;
     // The browser only re-picks the tab icon when an icon link is added or its
     // href changes, so bump a throwaway #fragment to make it look again: always
     // when something changed, and on every pass for a while after each load
-    if (!stale && Date.now() > assertUntil) return;
+    if (link && !removed && icon === lastIcon && Date.now() > assertUntil) return;
     if (!link) {
       link = document.createElement('link');
       link.id = ICON_ID;
       link.rel = 'icon shortcut icon';
       link.type = 'image/svg+xml';
       link.setAttribute('sizes', 'any');
-      head.insertBefore(link, head.firstChild);
+      head.prepend(link);
     }
     lastIcon = icon;
     link.href = icon + '#' + Date.now().toString(36);
-    if (!logged) {
-      logged = true;
-      console.info('[YouTube Catppuccin] favicon set', { accent, removedIcons: removed, context: document.documentElement.getAttribute('data-ctp-favicon') });
-    }
   }
 
-  const safeApply = () => {
-    try { apply(); } catch (e) { console.error('[YouTube Catppuccin] favicon update failed', e); }
-  };
-  const reassert = () => { assertUntil = Date.now() + ASSERT_WINDOW_MS; safeApply(); };
+  // ----- Views and date for the Info tab -----
+  const STATS_ATTR = 'data-ctp-stats';
+  const SEPARATOR = '  \u2022  ';
 
-  // ----- Triggers -----
-  safeApply();
-  setInterval(safeApply, 1000);
-  document.addEventListener('DOMContentLoaded', reassert, { passive: true });
-  document.addEventListener('yt-navigate-finish', reassert, { passive: true });
-  window.addEventListener('pageshow', reassert, { passive: true });
-}
+  // The first two parts of YouTube's info line are the view count and the
+  // date; anything after them (hashtags, "5 products", ...) is left out
+  function readStats() {
+    const src = document.querySelector('ytd-watch-metadata ytd-watch-info-text');
+    if (!src) return '';
+    const info = src.querySelector('#info');
+    const clean = (list) => list.map((t) => t.trim()).filter(Boolean);
+    let parts = info ? clean(Array.from(info.children, (e) => e.textContent)) : [];
+    if (!parts.length && info) parts = clean(info.textContent.split(/\s{2,}/));
+    if (!parts.length) {
+      parts = clean(Array.from(src.querySelectorAll('#view-count, #date-text'), (e) => e.getAttribute('aria-label') || ''));
+    }
+    return parts.slice(0, 2).join(SEPARATOR);
+  }
 
-// Hype button beside Share and Save. YouTube offers Hype in one of two places:
-// - an entry in the "..." menu: this turns it into a row button after Save,
-//   built from the entry's own text, icon and action, so YouTube draws and
-//   handles it like Share and Save (and still overflows it if space runs out);
-// - a teaser card under the channel row, which the Stylus theme hides to fit
-//   the page on one screen: while hidden, a matching button stands in for it.
-// Runs in the page, alongside the favicon code.
-function ctpHypeMain() {
-  'use strict';
+  function stats() {
+    const tab = document.querySelector('#right-tabs #tab-info');
+    if (!tab) return;
+    const text = readStats();
+    if (!text) tab.removeAttribute(STATS_ATTR);
+    else if (tab.getAttribute(STATS_ATTR) !== text) tab.setAttribute(STATS_ATTR, text);
+  }
 
-  const ID = 'ctp-hype-button';
-  const BASE = 'ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM';
-  const promoted = new WeakSet();
-
+  // ----- Hype beside Share and Save -----
+  const checked = new WeakSet();
+  const entryText = (r) => ((r.text?.runs || []).map((t) => t.text).join('') || r.text?.simpleText || '').trim();
   const isHypeEntry = (item) => {
     const r = item?.menuServiceItemRenderer;
-    if (!r) return false;
-    const text = (r.text?.runs || []).map((t) => t.text).join('') || r.text?.simpleText || '';
-    return /^hype/i.test(text.trim()) || r.icon?.iconType === 'STAR_SHOOTING';
+    return !!r && (/^hype/i.test(entryText(r)) || r.icon?.iconType === 'STAR_SHOOTING');
   };
-  const isSave = (item) => /"PLAYLIST_ADD"/.test(JSON.stringify(item?.menuFlexibleItemRenderer?.topLevelButton || {}));
+  const isSave = (item) => item?.menuFlexibleItemRenderer?.topLevelButton?.buttonViewModel?.iconName === 'PLAYLIST_ADD';
 
-  function promoteMenuEntry(menu) {
-    const data = menu.data;
-    if (!data || promoted.has(data) || !Array.isArray(data.items) || !Array.isArray(data.flexibleItems)) return;
-    promoted.add(data);
+  function hype() {
+    const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
+    const data = menu?.data;
+    if (!data || checked.has(data) || !Array.isArray(data.items) || !Array.isArray(data.flexibleItems)) return;
+    checked.add(data);
     const entry = data.items.find(isHypeEntry);
     if (!entry) return;
     const r = entry.menuServiceItemRenderer;
-    const label = ((r.text?.runs || []).map((t) => t.text).join('') || r.text?.simpleText || 'Hype').trim();
+    const label = entryText(r) || 'Hype';
+    const save = data.flexibleItems.findIndex(isSave);
     // Labelled only if Save is, so it matches the buttons beside it
-    const save = data.flexibleItems.find(isSave);
-    const labelled = !!save?.menuFlexibleItemRenderer?.topLevelButton?.buttonViewModel?.title;
+    const labelled = !!data.flexibleItems[save]?.menuFlexibleItemRenderer.topLevelButton.buttonViewModel.title;
     const button = {
       menuFlexibleItemRenderer: {
         menuItem: entry,
@@ -169,65 +174,30 @@ function ctpHypeMain() {
       },
     };
     const flexible = data.flexibleItems.slice();
-    flexible.splice(flexible.findIndex(isSave) + 1, 0, button);
+    flexible.splice(save + 1, 0, button);
     const next = Object.assign({}, data, { items: data.items.filter((i) => i !== entry), flexibleItems: flexible });
-    promoted.add(next);
+    checked.add(next);
     menu.data = next;
   }
 
-  function sync() {
-    const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
-    if (menu) promoteMenuEntry(menu);
-    const real = document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button');
-    let host = document.getElementById(ID);
-    // Only stand in while the real button is hidden
-    if (!real || !menu || real.getClientRects().length > 0) { host?.remove(); return; }
-
-    if (!host || host.parentElement !== menu) {
-      host?.remove();
-      host = document.createElement('div');
-      host.id = ID;
-      host.style.cssText = 'display:flex;margin-left:8px';
-      const button = document.createElement('button');
-      button.addEventListener('click', (e) => {
-        e.preventDefault();
-        document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button')?.click();
-      });
-      host.append(button);
-    }
-    const anchor = menu.querySelector(':scope > #flexible-item-buttons');
-    if (anchor) { if (host.previousElementSibling !== anchor) anchor.after(host); }
-    else if (!host.isConnected) menu.append(host);
-
-    // Follow the row: icon-only when Share is icon-only, labelled otherwise
-    const button = host.firstElementChild;
-    const label = (real.querySelector('.ytSpecButtonShapeNextButtonTextContent')?.textContent || real.getAttribute('aria-label') || 'Hype').trim();
-    const icon = real.querySelector('.ytSpecButtonShapeNextIcon');
-    const share = menu.querySelector('button[aria-label="Share"]');
-    const iconOnly = !!icon && !!share?.classList.contains('ytSpecButtonShapeNextIconButton');
-    const key = label + '|' + iconOnly + '|' + (icon ? icon.innerHTML.length : 0);
-    if (button.dataset.key !== key) {
-      button.dataset.key = key;
-      button.className = BASE + (iconOnly ? ' ytSpecButtonShapeNextIconButton' : icon ? ' ytSpecButtonShapeNextIconLeading' : '');
-      button.setAttribute('aria-label', label);
-      button.title = iconOnly ? label : '';
-      button.replaceChildren();
-      if (icon) button.append(icon.cloneNode(true));
-      if (!iconOnly) {
-        const text = document.createElement('div');
-        text.className = 'ytSpecButtonShapeNextButtonTextContent';
-        text.textContent = label;
-        button.append(text);
-      }
-    }
-    button.disabled = real.disabled;
+  // ----- Scheduler -----
+  // One pass every second, plus one on navigation. Each step returns early
+  // when nothing changed. Tabview fills its tabs on its own schedule and
+  // YouTube re-renders the button row at will, so this polls rather than
+  // relying on events that may not fire.
+  function tick() {
+    try { favicon(); } catch (e) { log('favicon update failed', e); }
+    if (document.hidden || location.pathname !== '/watch') return;
+    try { stats(); } catch (e) { log('views/date update failed', e); }
+    try { hype(); } catch (e) { log('could not move the Hype button', e); }
   }
+  const reassert = () => { assertUntil = Date.now() + ASSERT_WINDOW_MS; tick(); };
 
-  const safeSync = () => {
-    try { sync(); } catch (e) { console.error('[YouTube Catppuccin] could not place the Hype button', e); }
-  };
-  setInterval(safeSync, 1000);
-  document.addEventListener('yt-navigate-finish', () => setTimeout(safeSync, 0), { passive: true });
+  tick();
+  setInterval(tick, 1000);
+  document.addEventListener('DOMContentLoaded', reassert, { passive: true });
+  document.addEventListener('yt-navigate-finish', reassert, { passive: true });
+  window.addEventListener('pageshow', reassert, { passive: true });
 }
 
 (() => {
@@ -244,62 +214,20 @@ function ctpHypeMain() {
     console.error('[YouTube Catppuccin] could not create a Trusted Types policy', e);
   }
   try {
-    GM_addElement(document.head || root, 'script', { textContent: `(${ctpFaviconMain})();
-(${ctpHypeMain})();` });
+    GM_addElement(document.head || root, 'script', { textContent: `(${ctpPageMain})();` });
   } catch (e) {
-    console.error('[YouTube Catppuccin] could not inject favicon code into the page', e);
+    console.error('[YouTube Catppuccin] could not inject page code', e);
   }
-  // Injection blocked or unavailable: run it from the sandbox instead
-  if (!root.hasAttribute('data-ctp-favicon')) {
-    ctpFaviconMain();
-    root.setAttribute('data-ctp-favicon', 'sandbox');
+  // Injection blocked or unavailable: run from the sandbox instead (the Hype
+  // step then finds no button data and does nothing)
+  if (!root.hasAttribute('data-ctp-page')) {
+    ctpPageMain();
+    root.setAttribute('data-ctp-page', 'sandbox');
   }
 })();
 
 // =====================================================================
-// Part 2: Views/date line for the Tabview Info tab
-// =====================================================================
-// Copies the views and upload date from the bar under the player onto
-// #tab-info as an attribute. The Stylus theme renders that attribute at the
-// top of the Info tab and only then hides the original bar, so if this can't
-// read the text the bar simply stays where it was.
-
-(() => {
-  'use strict';
-
-  const STATS_ATTR = 'data-ctp-stats';
-  const SEPARATOR = '  •  ';
-
-  function readStats() {
-    const src = document.querySelector('ytd-watch-metadata ytd-watch-info-text');
-    if (!src) return '';
-    const info = src.querySelector('#info');
-    const clean = (list) => list.map((t) => t.trim()).filter((t) => t && !t.startsWith('#'));
-    let parts = info ? clean(Array.from(info.children, (e) => e.textContent)) : [];
-    if (!parts.length && info) parts = clean(info.textContent.split(/\s{2,}/));
-    if (!parts.length) {
-      parts = clean(Array.from(src.querySelectorAll('#view-count, #date-text'), (e) => e.getAttribute('aria-label') || ''));
-    }
-    return parts.join(SEPARATOR);
-  }
-
-  function sync() {
-    if (document.hidden || location.pathname !== '/watch') return;
-    const tab = document.querySelector('#right-tabs #tab-info');
-    if (!tab) return;
-    const stats = readStats();
-    if (!stats) tab.removeAttribute(STATS_ATTR);
-    else if (tab.getAttribute(STATS_ATTR) !== stats) tab.setAttribute(STATS_ATTR, stats);
-  }
-
-  // Tabview builds and refills its tabs on its own schedule, so poll rather than hook into it
-  setInterval(sync, 1000);
-  document.addEventListener('yt-navigate-finish', sync, { passive: true });
-  document.addEventListener('yt-page-data-updated', sync, { passive: true });
-})();
-
-// =====================================================================
-// Part 3: Tabview YouTube Totara 5.0.217 (CY Fung, MIT), unmodified
+// Part 2: Tabview YouTube Totara 5.0.217 (CY Fung, MIT), unmodified
 // Source: https://update.greasyfork.org/scripts/501249/Tabview%20YouTube%20Totara.user.js
 // To update: replace everything below this banner with the new release's
 // code (everything after its "// ==/UserScript==" line), and copy over any
