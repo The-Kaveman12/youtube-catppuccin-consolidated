@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.3.1
+// @version      1.3.2
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, plus a bundled copy of Tabview YouTube Totara 5.0.217 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -117,40 +117,69 @@ function ctpFaviconMain() {
   window.addEventListener('pageshow', reassert, { passive: true });
 }
 
-// Keeps the Hype button beside Share and Save. When the action row would
-// wrap, YouTube drops buttons from the end of its list into the "..." menu,
-// and Hype comes after Save, so it goes first. Moving it to just after Save
-// makes it one of the last to be dropped. Runs in the page, where YouTube's
-// button data is readable.
+// Hype button beside Share and Save. YouTube puts Hype in a teaser card under
+// the channel row, which the Stylus theme hides to fit the page on one screen.
+// While that card is hidden, this adds a matching button after Save that
+// mirrors the real one's label, icon and disabled state and clicks it.
+// Runs in the page, alongside the favicon code.
 function ctpHypeMain() {
   'use strict';
 
-  const done = new WeakSet();
-  const isHype = (item) => /hype/i.test(JSON.stringify(item.menuFlexibleItemRenderer?.topLevelButton || item));
-  const isSave = (item) => /"PLAYLIST_ADD"/.test(JSON.stringify(item.menuFlexibleItemRenderer?.topLevelButton || item));
+  const ID = 'ctp-hype-button';
+  const BASE = 'ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM';
 
-  function apply() {
+  function sync() {
+    const real = document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button');
     const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
-    const data = menu?.data;
-    if (!data || done.has(data) || !Array.isArray(data.flexibleItems)) return;
-    done.add(data);
-    const items = data.flexibleItems;
-    const hype = items.findIndex(isHype);
-    if (hype < 0) return;
-    const rest = items.filter((_, i) => i !== hype);
-    const save = rest.findIndex(isSave);
-    rest.splice(save + 1, 0, items[hype]);
-    if (rest.every((item, i) => item === items[i])) return;
-    const next = Object.assign({}, data, { flexibleItems: rest });
-    done.add(next);
-    menu.data = next;
+    let host = document.getElementById(ID);
+    // Only stand in while the real button is hidden
+    if (!real || !menu || real.getClientRects().length > 0) { host?.remove(); return; }
+
+    if (!host || host.parentElement !== menu) {
+      host?.remove();
+      host = document.createElement('div');
+      host.id = ID;
+      host.style.cssText = 'display:flex;margin-left:8px';
+      const button = document.createElement('button');
+      button.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.querySelector('ytd-watch-metadata #teaser-carousel .ytHypeTeaserCarouselItemViewModelButton button')?.click();
+      });
+      host.append(button);
+    }
+    const anchor = menu.querySelector(':scope > #flexible-item-buttons');
+    if (anchor) { if (host.previousElementSibling !== anchor) anchor.after(host); }
+    else if (!host.isConnected) menu.append(host);
+
+    // Follow the row: icon-only when Share is icon-only, labelled otherwise
+    const button = host.firstElementChild;
+    const label = (real.querySelector('.ytSpecButtonShapeNextButtonTextContent')?.textContent || real.getAttribute('aria-label') || 'Hype').trim();
+    const icon = real.querySelector('.ytSpecButtonShapeNextIcon');
+    const share = menu.querySelector('button[aria-label="Share"]');
+    const iconOnly = !!icon && !!share?.classList.contains('ytSpecButtonShapeNextIconButton');
+    const key = label + '|' + iconOnly + '|' + (icon ? icon.innerHTML.length : 0);
+    if (button.dataset.key !== key) {
+      button.dataset.key = key;
+      button.className = BASE + (iconOnly ? ' ytSpecButtonShapeNextIconButton' : icon ? ' ytSpecButtonShapeNextIconLeading' : '');
+      button.setAttribute('aria-label', label);
+      button.title = iconOnly ? label : '';
+      button.replaceChildren();
+      if (icon) button.append(icon.cloneNode(true));
+      if (!iconOnly) {
+        const text = document.createElement('div');
+        text.className = 'ytSpecButtonShapeNextButtonTextContent';
+        text.textContent = label;
+        button.append(text);
+      }
+    }
+    button.disabled = real.disabled;
   }
 
-  const safeApply = () => {
-    try { apply(); } catch (e) { console.error('[YouTube Catppuccin] could not move the Hype button', e); }
+  const safeSync = () => {
+    try { sync(); } catch (e) { console.error('[YouTube Catppuccin] could not place the Hype button', e); }
   };
-  setInterval(safeApply, 1000);
-  document.addEventListener('yt-navigate-finish', () => setTimeout(safeApply, 0), { passive: true });
+  setInterval(safeSync, 1000);
+  document.addEventListener('yt-navigate-finish', () => setTimeout(safeSync, 0), { passive: true });
 }
 
 (() => {
