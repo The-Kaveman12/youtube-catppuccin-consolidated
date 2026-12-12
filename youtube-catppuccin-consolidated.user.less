@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Catppuccin Consolidated
 @namespace https://kaleb.sh/yt-consolidated
-@version 1.5.0
+@version 1.5.1
 @homepageURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
 @supportURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
@@ -1458,6 +1458,16 @@
       &:not(.active):hover {
         background-color: fade(@surface0, 50%) !important;
       }
+    }
+
+    // Rounded sidebar corners. Tabview 5.1.1 only rounds them when YouTube
+    // flags the page for rounded panels; 5.0.217 always did. Restore that.
+    ytd-watch-flexy #secondary {
+      --tyt-rounded-a1: 12px;
+    }
+    secondary-wrapper {
+      border-radius: 12px;
+      overflow: hidden;
     }
 
     // Buttons inside the description (Show transcript, channel links): use the

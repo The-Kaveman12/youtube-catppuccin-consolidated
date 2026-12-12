@@ -33,6 +33,12 @@ async function normalVideo() {
     check('userscript page code runs despite the page CSP', s.context === 'page', 'context=' + s.context);
     check('custom favicon is the only icon', s.icons.length === 1 && s.icons[0] === 'yt-ctp-favicon', s.icons.join(','));
     check('Tabview tabs are present', s.tabs);
+    const corners = await page.evaluate(() => {
+      const r = (sel, a, b) => { const cs = getComputedStyle(document.querySelector(sel)); return [cs[a], cs[b]]; };
+      return [...r('#right-tabs #material-tabs', 'borderTopLeftRadius', 'borderTopRightRadius'),
+        ...r('#right-tabs .tab-content', 'borderBottomLeftRadius', 'borderBottomRightRadius')];
+    });
+    check('Tabview sidebar has rounded corners', corners.every((c) => c === '12px'), corners.join(' '));
     const parts = s.stats.split('\u2022').map((t) => t.trim()).filter(Boolean);
     check('Info tab shows views and date only', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(s.stats));
     check('no errors from the userscript', !logs.some((l) => /^(error|pageerror)/.test(l)), logs.join(' | '));
