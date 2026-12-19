@@ -59,6 +59,32 @@ async function normalVideo() {
     });
     check('seasonal doodle is replaced by the accent logo', logo.regular && !logo.doodle,
       `regular shown=${logo.regular}, doodle shown=${logo.doodle}, logo fill ${logo.fill}`);
+
+    // The hold-for-2x pill on the progress bar. Showing it is gated behind
+    // account experiments, so do what the player does when it shows it.
+    const pill = await page.evaluate(async () => {
+      const p = document.querySelector('#movie_player');
+      p.classList.add('ytp-unified-seek-active', 'ytp-unified-seek-revealed');
+      const w = p.querySelector('.ytp-unified-seek-wrapper');
+      w.style.setProperty('--seek-scrubber-width-destination', '56px');
+      w.querySelector('.ytp-unified-seek-text').textContent = '2x';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ytp-unified-seek-icon');
+      svg.setAttribute('fill', 'currentColor');
+      w.querySelector('.ytp-unified-seek-icon-right-wrapper').append(svg);
+      await new Promise((r) => setTimeout(r, 300));
+      const css = (e) => getComputedStyle(e);
+      const root = css(document.documentElement);
+      const out = { fill: css(w).backgroundColor, image: css(w).backgroundImage, text: css(w.querySelector('.ytp-unified-seek-text')).color,
+        icon: css(svg).fill, knob: css(p.querySelector('.ytp-scrubber-button')).backgroundColor,
+        accent: root.getPropertyValue('--ctp-accent').trim(), base: root.getPropertyValue('--ctp-base').trim() };
+      p.classList.remove('ytp-unified-seek-active', 'ytp-unified-seek-revealed');
+      return out;
+    });
+    const hex = (c) => '#' + (c.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+    check('2x pill is filled with the accent', pill.image === 'none' && hex(pill.fill) === pill.accent, `${pill.fill} vs ${pill.accent}`);
+    check('2x pill text and icon use the base colour', hex(pill.text) === pill.base && hex(pill.icon) === pill.base, `text ${pill.text}, icon ${pill.icon}`);
+    check('knob behind the 2x pill stays transparent', pill.knob === 'rgba(0, 0, 0, 0)', pill.knob);
     const parts = s.stats.split('\u2022').map((t) => t.trim()).filter(Boolean);
     check('Info tab shows views and date only', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(s.stats));
     check('no errors from the userscript', !logs.some((l) => /^(error|pageerror)/.test(l)), logs.join(' | '));

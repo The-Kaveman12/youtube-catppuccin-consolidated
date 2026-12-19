@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Catppuccin Consolidated
 @namespace https://kaleb.sh/yt-consolidated
-@version 1.5.2
+@version 1.5.3
 @homepageURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
 @supportURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
@@ -1443,6 +1443,22 @@
       background: @accent !important;
       border: 2px solid @accent !important;
       box-shadow: none !important;
+    }
+
+    // Seek pill: while holding for 2x (and on other seeks), the scrubber knob
+    // grows into a pill on the progress bar. Fill it with the accent instead of
+    // YouTube's red-to-pink gradient, with base-coloured text and icon like the
+    // other accent-filled buttons, and keep the knob behind it transparent.
+    .html5-video-player {
+      --unified-seek-progress-color: @accent;
+
+      .ytp-unified-seek-wrapper {
+        color: @base;
+      }
+    }
+    .ytp-unified-seek-active .ytp-scrubber-button {
+      background: transparent !important;
+      border-color: transparent !important;
     }
 
     /* Header tabs selection bar (legacy paper-tabs) */
