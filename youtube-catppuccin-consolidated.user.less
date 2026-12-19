@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Catppuccin Consolidated
 @namespace https://kaleb.sh/yt-consolidated
-@version 1.5.1
+@version 1.5.2
 @homepageURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
 @supportURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
@@ -462,6 +462,15 @@
       svg.ytd-consent-bump-v2-lightbox {
         display: none;
       }
+    }
+
+    // Always show the regular (accent-coloured) logo instead of a seasonal
+    // doodle. YouTube keeps both in the page and hides whichever isn't shown.
+    ytd-topbar-logo-renderer #logo > div[hidden] {
+      display: block !important;
+    }
+    ytd-topbar-logo-renderer ytd-yoodle-renderer {
+      display: none !important;
     }
 
     & when (@hideMastheadExtras = 1) {

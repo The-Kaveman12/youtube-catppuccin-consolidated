@@ -39,6 +39,26 @@ async function normalVideo() {
         ...r('#right-tabs .tab-content', 'borderBottomLeftRadius', 'borderBottomRightRadius')];
     });
     check('Tabview sidebar has rounded corners', corners.every((c) => c === '12px'), corners.join(' '));
+
+    // A seasonal doodle: YouTube hides the regular logo and shows the doodle
+    const logo = await page.evaluate(async () => {
+      const t = document.querySelector('ytd-masthead ytd-topbar-logo-renderer');
+      const regular = t.querySelector('#logo > div');
+      const doodle = t.querySelector('ytd-yoodle-renderer');
+      regular.setAttribute('hidden', '');
+      doodle.removeAttribute('hidden');
+      const img = document.createElement('img');
+      img.className = 'style-scope ytd-yoodle-renderer';
+      img.width = 122;
+      img.height = 56;
+      doodle.append(img);
+      await new Promise((r) => setTimeout(r, 300));
+      const shown = (e) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
+      const fill = t.querySelector('ytd-logo svg [fill]');
+      return { regular: shown(regular), doodle: shown(doodle), fill: fill && getComputedStyle(fill).fill, accent: getComputedStyle(document.documentElement).getPropertyValue('--ctp-accent').trim() };
+    });
+    check('seasonal doodle is replaced by the accent logo', logo.regular && !logo.doodle,
+      `regular shown=${logo.regular}, doodle shown=${logo.doodle}, logo fill ${logo.fill}`);
     const parts = s.stats.split('\u2022').map((t) => t.trim()).filter(Boolean);
     check('Info tab shows views and date only', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(s.stats));
     check('no errors from the userscript', !logs.some((l) => /^(error|pageerror)/.test(l)), logs.join(' | '));
