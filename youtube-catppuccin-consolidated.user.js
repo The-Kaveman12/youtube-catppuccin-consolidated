@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.6.0
-// @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
+// @version      1.7.0
+// @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/assets/icon-128.png
@@ -288,6 +288,146 @@ function ctpPageMain() {
   window.addEventListener('pageshow', reassert, { passive: true });
 }
 
+// SponsorBlock skip prompts as a single pill. While SponsorBlock shows its
+// skip notice in the player, this draws one native-looking button instead
+// ("Skip Intermission", "Unskip Sponsor") with a bar that drains over the
+// notice's countdown, and hides SponsorBlock's own notice. The pill only
+// relays: clicking it presses SponsorBlock's button, hovering pauses
+// SponsorBlock's countdown, and its keyboard shortcut keeps working. If the
+// notice can't be read, SponsorBlock's own stays visible.
+// Has its own fast loop (the countdown ticks every second) that only runs
+// while a notice is up.
+function ctpSponsorPill() {
+  'use strict';
+
+  const PILL_ID = 'ctp-sb-pill';
+  const STYLE_ID = 'ctp-sb-pill-style';
+  const NOTICE = '.sponsorSkipNoticeContainer';
+  const SVG = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    // Material "skip next" and "undo"
+    skip: 'M5 18l8.5-6L5 6v12zM16 6v12h2V6h-2z',
+    undo: 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
+  };
+
+  let notice = null;
+  let total = 0;
+  let lastSecs = -1;
+  let fast = 0;
+
+  function style() {
+    if (document.getElementById(STYLE_ID) || !document.head) return;
+    const s = document.createElement('style');
+    s.id = STYLE_ID;
+    s.textContent = `
+      #${PILL_ID} { position: absolute; right: 12px; bottom: 76px; z-index: 61; display: flex; align-items: center; gap: 6px;
+        height: 40px; padding: 0 16px; border: 0; border-radius: 20px; overflow: hidden; cursor: pointer;
+        font: 500 14px/40px Roboto, Arial, sans-serif; color: var(--ctp-text, #fff);
+        background: color-mix(in srgb, var(--ctp-surface0, #000) 90%, transparent);
+        transition: bottom .1s cubic-bezier(.4, 0, 1, 1), background-color .2s; }
+      #${PILL_ID}:hover { background: var(--ctp-surface1, #333); }
+      #${PILL_ID} svg { width: 24px; height: 24px; fill: currentColor; margin-right: -6px; }
+      #${PILL_ID} .ctp-sb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
+        background: var(--ctp-accent, #cba6f7); }
+      .ytp-autohide #${PILL_ID} { bottom: 24px; }
+      [data-ctp-sb-pill] ${NOTICE} { opacity: 0 !important; pointer-events: none !important; }`;
+    document.head.append(s);
+  }
+
+  // "Skip Intermission?" + [Skip] -> "Skip Intermission"
+  // "Sponsor Skipped" + [Unskip] -> "Unskip Sponsor"
+  function read(n) {
+    const message = n.querySelector('.sponsorSkipMessage')?.textContent.trim();
+    const button = n.querySelector('[id^="sponsorSkipUnskipButton"]');
+    if (!message || !button) return null;
+    const action = button.textContent.replace(/\s*\(.*\)\s*$/, '').trim();
+    const label = /\?$/.test(message) ? message.replace(/\?$/, '') : `${action} ${message.replace(/\s+\S+$/, '')}`.trim();
+    const secs = parseInt(n.querySelector('.sponsorSkipNoticeTimeLeft')?.textContent, 10);
+    return { label, undo: !/\?$/.test(message), secs: Number.isFinite(secs) ? secs : null };
+  }
+
+  function build(player) {
+    const pill = document.createElement('button');
+    pill.id = PILL_ID;
+    pill.type = 'button';
+    const text = document.createElement('span');
+    const icon = document.createElementNS(SVG, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.append(document.createElementNS(SVG, 'path'));
+    const bar = document.createElement('div');
+    bar.className = 'ctp-sb-bar';
+    pill.append(text, icon, bar);
+    pill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notice?.querySelector('[id^="sponsorSkipUnskipButton"]')?.click();
+    });
+    // SponsorBlock pauses its countdown while the pointer is over its notice
+    const relay = (type) => () => notice?.querySelector('.sponsorSkipNoticeTableContainer')
+      ?.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: player }));
+    pill.addEventListener('mouseenter', relay('mouseover'));
+    pill.addEventListener('mouseleave', relay('mouseout'));
+    player.append(pill);
+    return pill;
+  }
+
+  function sync() {
+    const player = document.querySelector('#movie_player');
+    const n = player?.querySelector(NOTICE);
+    const info = n && read(n);
+    let pill = document.getElementById(PILL_ID);
+    if (!info) {
+      pill?.remove();
+      player?.removeAttribute('data-ctp-sb-pill');
+      notice = null;
+      // SponsorBlock adds its notice container empty and fills it a moment
+      // later, so keep checking while a container is there
+      if (n) { if (!fast) fast = setInterval(safeSync, 200); return; }
+      clearInterval(fast);
+      fast = 0;
+      return;
+    }
+    style();
+    if (n !== notice) { notice = n; total = 0; lastSecs = -1; }
+    if (!pill || pill.parentElement !== player) { pill?.remove(); pill = build(player); }
+    const text = pill.firstChild;
+    if (text.textContent !== info.label) text.textContent = info.label;
+    pill.setAttribute('aria-label', info.label);
+    pill.querySelector('path').setAttribute('d', info.undo ? ICONS.undo : ICONS.skip);
+    player.setAttribute('data-ctp-sb-pill', '');
+
+    // Drain the bar over the countdown: jump to the current second, then
+    // glide to the next over one second
+    const bar = pill.querySelector('.ctp-sb-bar');
+    bar.hidden = info.secs == null;
+    if (info.secs != null && info.secs !== lastSecs) {
+      total = Math.max(total, info.secs);
+      lastSecs = info.secs;
+      bar.style.transition = 'none';
+      bar.style.transform = `scaleX(${info.secs / total})`;
+      void bar.offsetWidth;
+      bar.style.transition = 'transform 1s linear';
+      bar.style.transform = `scaleX(${Math.max(0, info.secs - 1) / total})`;
+    }
+    if (!fast) fast = setInterval(safeSync, 200);
+  }
+
+  const safeSync = () => {
+    try { sync(); } catch (e) { console.error('[YouTube Catppuccin] SponsorBlock pill update failed', e); }
+  };
+  // React as soon as SponsorBlock adds its notice to the player
+  let watched = null;
+  const observer = new MutationObserver(safeSync);
+  setInterval(() => {
+    const player = document.querySelector('#movie_player');
+    if (player && player !== watched) {
+      observer.disconnect();
+      observer.observe(player, { childList: true });
+      watched = player;
+      safeSync();
+    }
+  }, 1000);
+}
+
 (() => {
   const root = document.documentElement;
   // YouTube enforces Trusted Types, so the injected script text must pass a
@@ -302,7 +442,7 @@ function ctpPageMain() {
     console.error('[YouTube Catppuccin] could not create a Trusted Types policy', e);
   }
   try {
-    GM_addElement(document.head || root, 'script', { textContent: `(${ctpPageMain})();` });
+    GM_addElement(document.head || root, 'script', { textContent: `(${ctpPageMain})();\n(${ctpSponsorPill})();` });
   } catch (e) {
     console.error('[YouTube Catppuccin] could not inject page code', e);
   }

@@ -184,6 +184,65 @@ async function hypeButton() {
   } finally { await browser.close(); }
 }
 
+// SponsorBlock's skip notice, rebuilt with its real markup (checked against
+// SponsorBlock 6.1.7). Like SponsorBlock, it adds the container empty and
+// fills it a moment later.
+async function sponsorBlockPill() {
+  const { browser, page } = await open(watch(VIDEO));
+  try {
+    const pill = () => page.evaluate(() => {
+      const p = document.getElementById('ctp-sb-pill');
+      const n = document.querySelector('#movie_player .sponsorSkipNoticeContainer');
+      if (!p) return { exists: false, noticeOpacity: n && getComputedStyle(n).opacity };
+      const r = p.getBoundingClientRect(), pr = document.querySelector('#movie_player').getBoundingClientRect();
+      return { exists: true, label: p.textContent.trim(), h: r.height, right: Math.round(pr.right - r.right), icon: p.querySelector('path').getAttribute('d').slice(0, 6),
+        bar: p.querySelector('.ctp-sb-bar').style.transform, noticeOpacity: n && getComputedStyle(n).opacity };
+    });
+    await page.evaluate(async () => {
+      window.__sbClicks = 0;
+      const n = document.createElement('div');
+      n.className = 'sponsorSkipNoticeContainer';
+      n.id = 'sponsorSkipNoticeContainerTEST0';
+      document.querySelector('#movie_player').prepend(n);
+      await new Promise((r) => setTimeout(r, 300));
+      n.innerHTML = '<div class="sponsorSkipNoticeTableContainer"><table class="sponsorSkipObject sponsorSkipNotice"><tbody><tr><td>'
+        + '<span class="sponsorSkipMessage sponsorSkipObject">Skip Intermission?</span></td><td>'
+        + '<button id="sponsorSkipUnskipButtonTEST0" class="sponsorSkipObject sponsorSkipNoticeButton">Skip (Enter)</button></td>'
+        + '<td class="sponsorSkipObject sponsorSkipNoticeTimeLeft">5s</td></tr></tbody></table></div>';
+      n.querySelector('button').addEventListener('click', () => { window.__sbClicks++; });
+    });
+    await page.waitForTimeout(800);
+    let s = await pill();
+    check('SponsorBlock prompt becomes a single pill', s.exists && s.label === 'Skip Intermission', JSON.stringify(s.label));
+    check('SponsorBlock\'s own notice is hidden', s.noticeOpacity === '0', 'opacity ' + s.noticeOpacity);
+    check('pill is button-sized in the corner', s.h === 40 && s.right === 12, `${s.h}px tall, ${s.right}px from the right`);
+    check('countdown bar starts draining', s.bar === 'scaleX(0.8)', s.bar);
+    await shot(page, 'sponsorblock-pill');
+
+    await page.evaluate(() => { document.querySelector('.sponsorSkipNoticeTimeLeft').textContent = '3s'; });
+    await page.waitForTimeout(500);
+    s = await pill();
+    check('bar follows the countdown', s.bar === 'scaleX(0.4)', s.bar);
+
+    await page.click('#ctp-sb-pill');
+    check('clicking the pill presses SponsorBlock\'s button', await page.evaluate(() => window.__sbClicks) === 1);
+
+    // After an auto-skip SponsorBlock offers to undo it
+    await page.evaluate(() => {
+      document.querySelector('.sponsorSkipMessage').textContent = 'Sponsor Skipped';
+      document.querySelector('[id^="sponsorSkipUnskipButton"]').textContent = 'Unskip (Enter)';
+    });
+    await page.waitForTimeout(500);
+    s = await pill();
+    check('auto-skips read as "Unskip <segment>"', s.label === 'Unskip Sponsor' && s.icon !== 'M5 18l', JSON.stringify(s.label));
+
+    await page.evaluate(() => document.querySelector('.sponsorSkipNoticeContainer').remove());
+    await page.waitForTimeout(500);
+    s = await pill();
+    check('pill leaves with the notice', !s.exists && !(await page.evaluate(() => document.querySelector('#movie_player').hasAttribute('data-ctp-sb-pill'))));
+  } finally { await browser.close(); }
+}
+
 // The home filter bar only appears for signed-in viewers, so build one with
 // YouTube's own component and chips like a real bar, including a custom feed.
 async function homeFilterBar() {
@@ -258,7 +317,7 @@ async function homeFilterBar() {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
-  const all = [normalVideo, shortWindow, streamChatPill, hypeButton, homeFilterBar];
+  const all = [normalVideo, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar];
   for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }

@@ -23,7 +23,7 @@ includes it, and two copies conflict.
 - Tabview tabs (Info, Comments, Videos) themed to match, with the views and date moved into the Info tab.
 - A watch page that fits on one screen (the left column scrolls on its own if the window is too short), with a
   pill to reopen a closed live chat replay.
-- SponsorBlock skip prompts styled like the player's own pop-ups.
+- SponsorBlock's skip notice replaced by a single "Skip Intermission"-style pill with a countdown bar.
 - An accent-colored favicon and browser theme color.
 - A home page filter bar that starts collapsed (expand it with the "N more" chip), with custom feed chips hidden.
 - On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
@@ -41,7 +41,7 @@ After changing either file, bump its `@version` (Stylus and ScriptCat only updat
 cd tests
 npm install
 npm run setup    # downloads the test browser, once
-npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button, home filter bar
+npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button, SponsorBlock pill, home filter bar
 npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
 ```
 

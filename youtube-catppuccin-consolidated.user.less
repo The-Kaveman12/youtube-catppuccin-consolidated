@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Catppuccin Consolidated
 @namespace https://kaleb.sh/yt-consolidated
-@version 1.5.4
+@version 1.5.5
 @homepageURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
 @supportURL https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
@@ -54,9 +54,12 @@
         --efyt-control-bar-background-color: @mantle;
         --dimmer-text: @text;
 
-        /* Palette exposed for the companion favicon userscript */
+        /* Palette exposed for the companion userscript (favicon, SponsorBlock pill) */
         --ctp-accent: @accent;
         --ctp-base: @base;
+        --ctp-text: @text;
+        --ctp-surface0: @surface0;
+        --ctp-surface1: @surface1;
 
         /* Tabview YouTube Totara */
         --main-color: @accent;
@@ -1459,75 +1462,6 @@
     .ytp-unified-seek-active .ytp-scrubber-button {
       background: transparent !important;
       border-color: transparent !important;
-    }
-
-    /* SponsorBlock skip prompts */
-    // Styled like the player's own pop-ups (settings menu, tooltips): the same
-    // translucent surface, 12px corners, YouTube's text weights, tonal pill
-    // buttons, and the accent in place of SponsorBlock's red.
-    .sponsorSkipNoticeTableContainer {
-      color: @text;
-      background-color: fade(@surface0, 90%);
-      border-radius: 12px;
-      box-shadow: 0 4px 24px fade(@crust, 40%);
-    }
-    .sponsorSkipMessage {
-      color: @text;
-      font-weight: 500;
-    }
-    .sponsorTimesInfoMessage {
-      color: @subtext0;
-    }
-    .sponsorSkipNoticeButton {
-      color: @text;
-      background-color: @surface1;
-      border-radius: 16px;
-      padding: 4px 12px;
-      font-weight: 500;
-
-      &:hover {
-        background-color: @surface2;
-      }
-    }
-    // Icon-only buttons (close, votes) stay round and borderless
-    .sponsorSkipNoticeCloseButton,
-    .voteButton {
-      background-color: transparent;
-      border-radius: 50%;
-      padding: 2px;
-      filter: @text-filter;
-
-      &:hover {
-        background-color: fade(@text, 15%);
-      }
-    }
-    .sponsorSkipNotice .sponsorSkipNoticeTimeLeft {
-      color: @subtext0;
-      border-color: @overlay0;
-      border-radius: 8px;
-    }
-    .sponsorSkipNotice .sponsorSkipNoticeUnskipSection {
-      border-left-color: @surface2;
-    }
-    .sponsorBlockSpacer {
-      background-color: @surface1;
-      border-color: @surface1;
-    }
-    .sponsorTimeEditSelector,
-    .sponsorTimeEditSelector > option,
-    .sponsorTimeEditInput {
-      color: @text;
-      background-color: @mantle;
-      border: 1px solid @surface2;
-      border-radius: 8px;
-    }
-    .sponsorTimeEditSelector:focus,
-    .sponsorTimeEditInput:focus {
-      border-color: @accent;
-      outline: none;
-    }
-    .skipButtonControlBarContainer {
-      color: @white;
     }
 
     /* Header tabs selection bar (legacy paper-tabs) */
