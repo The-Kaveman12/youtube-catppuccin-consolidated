@@ -45,6 +45,8 @@ npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, c
 npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
 ```
 
+The tests load real YouTube pages from your own connection. Run them sparingly (`ONLY=<group> npm test` runs one group): many runs in a short time can get your network flagged by Google for automated traffic, which stops comments loading in your normal browser too until the flag lifts.
+
 `npm test` uses two videos that can be swapped with `VIDEO=<id>` and `STREAM=<id of a stream replay with chat>`.
 The Hype check reproduces Hype's data, since YouTube only shows Hype to signed-in viewers. Screenshots are saved
 in `tests/output/`.
