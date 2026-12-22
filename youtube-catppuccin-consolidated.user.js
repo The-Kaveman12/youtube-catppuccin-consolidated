@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.7.0
+// @version      1.7.1
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -116,11 +116,12 @@ function ctpPageMain() {
     if (!src) return '';
     const info = src.querySelector('#info');
     const clean = (list) => list.map((t) => t.trim()).filter(Boolean);
-    let parts = info ? clean(Array.from(info.children, (e) => e.textContent)) : [];
+    // Some videos carry the views and date in their own elements, with the
+    // visible line holding only extras ("2 products"); others put everything
+    // in the line. Prefer the dedicated elements.
+    let parts = clean(Array.from(src.querySelectorAll('#view-count, #date-text'), (e) => e.getAttribute('aria-label') || ''));
+    if (parts.length < 2 && info) parts = clean(Array.from(info.children, (e) => e.textContent));
     if (!parts.length && info) parts = clean(info.textContent.split(/\s{2,}/));
-    if (!parts.length) {
-      parts = clean(Array.from(src.querySelectorAll('#view-count, #date-text'), (e) => e.getAttribute('aria-label') || ''));
-    }
     return parts.slice(0, 2).join(SEPARATOR);
   }
 
@@ -330,7 +331,7 @@ function ctpSponsorPill() {
       #${PILL_ID} .ctp-sb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
         background: var(--ctp-accent, #cba6f7); }
       .ytp-autohide #${PILL_ID} { bottom: 24px; }
-      [data-ctp-sb-pill] ${NOTICE} { opacity: 0 !important; pointer-events: none !important; }`;
+      ${NOTICE}[data-ctp-mirrored] { opacity: 0 !important; pointer-events: none !important; }`;
     document.head.append(s);
   }
 
@@ -372,8 +373,17 @@ function ctpSponsorPill() {
 
   function sync() {
     const player = document.querySelector('#movie_player');
-    const n = player?.querySelector(NOTICE);
-    const info = n && read(n);
+    // SponsorBlock uses the same container for other notices (one-time
+    // messages, submission notices), so mirror the first skip prompt that
+    // can be read and leave the rest alone
+    const all = player ? [...player.querySelectorAll(':scope > ' + NOTICE)] : [];
+    let n = null;
+    let info = null;
+    for (const c of all) {
+      info = read(c);
+      if (info) { n = c; break; }
+    }
+    for (const c of all) c.toggleAttribute('data-ctp-mirrored', c === n);
     let pill = document.getElementById(PILL_ID);
     if (!info) {
       pill?.remove();
@@ -381,7 +391,7 @@ function ctpSponsorPill() {
       notice = null;
       // SponsorBlock adds its notice container empty and fills it a moment
       // later, so keep checking while a container is there
-      if (n) { if (!fast) fast = setInterval(safeSync, 200); return; }
+      if (all.length) { if (!fast) fast = setInterval(safeSync, 200); return; }
       clearInterval(fast);
       fast = 0;
       return;
@@ -442,7 +452,7 @@ function ctpSponsorPill() {
     console.error('[YouTube Catppuccin] could not create a Trusted Types policy', e);
   }
   try {
-    GM_addElement(document.head || root, 'script', { textContent: `(${ctpPageMain})();\n(${ctpSponsorPill})();` });
+    GM_addElement(document.head || root, 'script', { textContent: [ctpPageMain, ctpSponsorPill].map((f) => `try { (${f})(); } catch (e) { console.error('[YouTube Catppuccin] ${f.name} failed to start', e); }`).join('\n') });
   } catch (e) {
     console.error('[YouTube Catppuccin] could not inject page code', e);
   }

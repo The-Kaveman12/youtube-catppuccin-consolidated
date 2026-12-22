@@ -184,6 +184,17 @@ async function hypeButton() {
   } finally { await browser.close(); }
 }
 
+// YouTube builds the views/date line two ways; VIDEO covers one, this the other
+// (views and date in their own elements, the visible line holding only extras)
+async function infoLineLayouts() {
+  const { browser, page } = await open(watch(process.env.VIDEO2 || 'Jhg45kqunuE'));
+  try {
+    const stats = await page.evaluate(() => document.querySelector('#tab-info')?.getAttribute('data-ctp-stats') || '');
+    const parts = stats.split('\u2022').map((t) => t.trim()).filter(Boolean);
+    check('Info tab line reads views and date on the other layout too', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(stats));
+  } finally { await browser.close(); }
+}
+
 // SponsorBlock's skip notice, rebuilt with its real markup (checked against
 // SponsorBlock 6.1.7). Like SponsorBlock, it adds the container empty and
 // fills it a moment later.
@@ -235,6 +246,24 @@ async function sponsorBlockPill() {
     await page.waitForTimeout(500);
     s = await pill();
     check('auto-skips read as "Unskip <segment>"', s.label === 'Unskip Sponsor' && s.icon !== 'M5 18l', JSON.stringify(s.label));
+
+    // A one-time SponsorBlock message (same container, no skip button) on top
+    // of the skip prompt: the pill takes the prompt, the message stays visible
+    // in the theme's notice style
+    const other = await page.evaluate(async () => {
+      const g = document.createElement('div');
+      g.className = 'sponsorSkipNoticeContainer';
+      g.id = 'sponsorSkipNoticeContainerwarningNotice';
+      g.innerHTML = '<div class="sponsorSkipNoticeTableContainer"><table class="sponsorSkipObject sponsorSkipNotice"><tbody><tr><td>'
+        + '<span class="sponsorSkipMessage sponsorSkipObject">A one-time message</span></td></tr></tbody></table></div>';
+      document.querySelector('#movie_player').prepend(g);
+      await new Promise((r) => setTimeout(r, 700));
+      const t = g.querySelector('.sponsorSkipNoticeTableContainer');
+      return { opacity: getComputedStyle(g).opacity, radius: getComputedStyle(t).borderRadius, pill: document.getElementById('ctp-sb-pill')?.textContent.trim() };
+    });
+    check('other SponsorBlock notices stay visible and themed', other.opacity === '1' && other.radius === '12px', `opacity ${other.opacity}, corners ${other.radius}`);
+    check('a message on top doesn\'t block the pill', other.pill === 'Unskip Sponsor', JSON.stringify(other.pill));
+    await page.evaluate(() => document.getElementById('sponsorSkipNoticeContainerwarningNotice').remove());
 
     await page.evaluate(() => document.querySelector('.sponsorSkipNoticeContainer').remove());
     await page.waitForTimeout(500);
@@ -317,7 +346,7 @@ async function homeFilterBar() {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
-  const all = [normalVideo, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar];
+  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar];
   for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }
