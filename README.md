@@ -23,6 +23,7 @@ includes it, and two copies conflict.
 - Tabview tabs (Info, Comments, Videos) themed to match, with the views and date moved into the Info tab.
 - A watch page that fits on one screen (the left column scrolls on its own if the window is too short), with a
   pill to reopen a closed live chat replay.
+- SponsorBlock skip prompts styled like the player's own pop-ups.
 - An accent-colored favicon and browser theme color.
 - A home page filter bar that starts collapsed (expand it with the "N more" chip), with custom feed chips hidden.
 - On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
