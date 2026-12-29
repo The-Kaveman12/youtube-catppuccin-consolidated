@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Tabbed Catppuccin
 // @namespace    https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
-// @version      1.9.2
+// @version      1.9.3
 // @description  Companion to the "YouTube Tabbed Catppuccin" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       The-Kaveman12; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -55,14 +55,16 @@ function ctpPageMain() {
 
   let assertUntil = Date.now() + ASSERT_WINDOW_MS;
   let lastIcon = '';
+  let lastColors = '';
 
-  const readVar = (name, fallback) => {
+  function readColors() {
     try {
-      return getComputedStyle(root).getPropertyValue(name).trim() || fallback;
+      const style = getComputedStyle(root);
+      return [style.getPropertyValue('--ctp-accent').trim() || FALLBACK_ACCENT, style.getPropertyValue('--ctp-base').trim() || FALLBACK_BASE];
     } catch (e) {
-      return fallback;
+      return [FALLBACK_ACCENT, FALLBACK_BASE];
     }
-  };
+  }
 
   const buildIcon = (accent, base) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect rx='10' ry='10' x='2' y='6' width='44' height='36' fill='${accent}'/><polygon points='20,16 34,24 20,32' fill='${base}'/></svg>`
@@ -71,7 +73,7 @@ function ctpPageMain() {
   function favicon() {
     const head = document.head;
     if (!head) return;
-    const accent = readVar('--ctp-accent', FALLBACK_ACCENT);
+    const [accent, base] = readColors();
 
     let meta = document.getElementById(META_ID);
     if (!meta) {
@@ -87,7 +89,8 @@ function ctpPageMain() {
     for (const el of head.querySelectorAll(ICON_SELECTOR)) {
       if (el.id !== ICON_ID) { el.remove(); removed++; }
     }
-    const icon = buildIcon(accent, readVar('--ctp-base', FALLBACK_BASE));
+    const colors = accent + base;
+    const icon = colors === lastColors ? lastIcon : buildIcon(accent, base);
     let link = document.getElementById(ICON_ID);
     // The browser only re-picks the tab icon when an icon link is added or its
     // href changes, so bump a throwaway #fragment to make it look again: always
@@ -102,6 +105,7 @@ function ctpPageMain() {
       head.prepend(link);
     }
     lastIcon = icon;
+    lastColors = colors;
     link.href = icon + '#' + Date.now().toString(36);
   }
 
@@ -211,13 +215,24 @@ function ctpPageMain() {
     document.head.append(style);
   }
 
-  const isCustomFeed = (chip) => /custom[\s_-]?feed/i.test(JSON.stringify(chip.data || {}));
+  // Remembered per data object: the bar is checked every second and the data is large
+  const customFeeds = new WeakMap();
+  function isCustomFeed({ data }) {
+    if (!data) return false;
+    let custom = customFeeds.get(data);
+    if (custom === undefined) {
+      custom = /custom[\s_-]?feed/i.test(JSON.stringify(data));
+      customFeeds.set(data, custom);
+    }
+    return custom;
+  }
 
   function homeChips() {
     const bar = document.querySelector(BAR);
     if (!bar) return;
     barStyle();
-    for (const chip of bar.querySelectorAll(CHIP)) {
+    const chips = [...bar.querySelectorAll(CHIP)];
+    for (const chip of chips) {
       chip.toggleAttribute('data-ctp-custom-feed', isCustomFeed(chip));
     }
     if (!bar.hasAttribute('data-ctp-chips')) bar.setAttribute('data-ctp-chips', 'collapsed');
@@ -243,14 +258,14 @@ function ctpPageMain() {
     if (toggle.previousElementSibling !== scroller) scroller.after(toggle);
 
     const collapsed = bar.getAttribute('data-ctp-chips') === 'collapsed';
-    const chips = [...bar.querySelectorAll(CHIP)];
     const shown = chips.filter((c, i) => i === 0 || c.hasAttribute('selected')).length;
     const more = chips.filter((c) => !(c.hasAttribute('data-ctp-custom-feed') && !c.hasAttribute('selected'))).length - shown;
-    toggle.hidden = more <= 0;
+    if (toggle.hidden !== more <= 0) toggle.hidden = more <= 0;
     const label = collapsed ? `${more} more` : 'Show less';
     const text = toggle.querySelector('.ytChipShapeText');
     if (text.textContent !== label) text.textContent = label;
-    toggle.querySelector('button').setAttribute('aria-expanded', String(!collapsed));
+    const button = toggle.querySelector('button');
+    if (button.getAttribute('aria-expanded') !== String(!collapsed)) button.setAttribute('aria-expanded', String(!collapsed));
 
     // The visible bar is pinned under the header and only a placeholder holds
     // its place in the page: grow the placeholder with the wrapped rows so they
@@ -400,10 +415,14 @@ function ctpSponsorPill() {
     if (n !== notice) { notice = n; total = 0; lastSecs = -1; }
     if (!pill || pill.parentElement !== player) { pill?.remove(); pill = build(player); }
     const text = pill.firstChild;
-    if (text.textContent !== info.label) text.textContent = info.label;
-    pill.setAttribute('aria-label', info.label);
-    pill.querySelector('path').setAttribute('d', info.undo ? ICONS.undo : ICONS.skip);
-    player.setAttribute('data-ctp-sb-pill', '');
+    if (text.textContent !== info.label) {
+      text.textContent = info.label;
+      pill.setAttribute('aria-label', info.label);
+    }
+    const path = pill.querySelector('path');
+    const shape = info.undo ? ICONS.undo : ICONS.skip;
+    if (path.getAttribute('d') !== shape) path.setAttribute('d', shape);
+    if (!player.hasAttribute('data-ctp-sb-pill')) player.setAttribute('data-ctp-sb-pill', '');
 
     // Drain the bar over the countdown: jump to the current second, then
     // glide to the next over one second
@@ -439,8 +458,8 @@ function ctpSponsorPill() {
 }
 
 // "Open without playing": Shift-click a video, or pick the entry in its
-// three-dot menu. It opens the video and pauses it as it starts, once; after that, or as soon as you use the
-// player, playback is left alone.
+// three-dot menu. It opens the video and pauses it as it starts, once; after
+// that, or as soon as you use the player, playback is left alone.
 //
 // YouTube has two kinds of menu. The older one is drawn from readable data
 // (ytd-menu-popup-renderer), so the entry is added there and YouTube draws it.
@@ -464,7 +483,8 @@ function ctpOpenPaused() {
   const MENU_WAIT_MS = 2000;  // how long a menu may take to open and fill
 
   let picked = null;  // the video whose menu was opened
-  let watching = 0;   // identifies the latest menu, so older waits stop
+  let menuObserver = null;  // set while a menu is opening
+  let menuTimer = 0;
   let hold = null;    // { id, until }
 
   // The video a link points to; a Short opens on the normal watch page
@@ -570,11 +590,9 @@ function ctpOpenPaused() {
     refit(list);
   }
 
-  // Runs while the menu opens, since YouTube may redraw it as it fills
-  function watchMenu(id, until) {
-    if (id !== watching || Date.now() > until) return;
-    const popups = [...document.querySelectorAll('ytd-popup-container tp-yt-iron-dropdown')].filter((d) => d.getClientRects().length);
-    for (const popup of popups) {
+  function fillMenus() {
+    for (const popup of document.querySelectorAll('ytd-popup-container tp-yt-iron-dropdown')) {
+      if (!popup.getClientRects().length) continue;
       const list = popup.querySelector('yt-list-view-model[role="menu"]');
       if (list && !list.querySelector('#' + ROW_ID)) addRow(list);
       const older = popup.querySelector('ytd-menu-popup-renderer');
@@ -584,7 +602,32 @@ function ctpOpenPaused() {
         if (slot && !slot.querySelector('.' + OWN_ICON)) slot.appendChild(icon());
       }
     }
-    requestAnimationFrame(() => watchMenu(id, until));
+  }
+
+  function stopWatching() {
+    menuObserver?.disconnect();
+    menuObserver = null;
+    clearTimeout(menuTimer);
+  }
+
+  // YouTube may redraw a menu as it opens and fills, so for a moment check it
+  // again, before the next frame is drawn, whenever something in it changes
+  function watchMenu() {
+    let queued = false;
+    const observer = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (menuObserver === observer) fillMenus();
+      });
+    });
+    const what = { childList: true, subtree: true, attributes: true, characterData: true };
+    const popups = document.querySelectorAll('ytd-popup-container');
+    for (const target of popups.length ? popups : [document.body]) observer.observe(target, what);
+    menuObserver = observer;
+    menuTimer = setTimeout(stopWatching, MENU_WAIT_MS);
+    fillMenus();
   }
 
   // The video a Shift-click lands on: a link to one, or a card's bare areas.
@@ -619,15 +662,11 @@ function ctpOpenPaused() {
     const card = el.closest(CARD);
     const oldMenu = card && el.closest('ytd-menu-renderer');
     const newMenu = card && el.closest('button')?.closest('[class*="Menu"]');
-    if (!oldMenu && !(newMenu && card.contains(newMenu))) {
-      watching++;
-      return;
-    }
+    stopWatching();
+    if (!oldMenu && !(newMenu && card.contains(newMenu))) return;
     const link = [...card.querySelectorAll(LINK)].map(parse).find(Boolean);
     picked = link && link.id !== openId() ? link : null;
-    const id = ++watching;
-    if (!picked) return;
-    watchMenu(id, Date.now() + MENU_WAIT_MS);
+    if (picked) watchMenu();
   }, true);
 
   document.addEventListener('play', (e) => {
