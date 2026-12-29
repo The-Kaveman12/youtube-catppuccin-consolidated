@@ -3,19 +3,6 @@
 A [Catppuccin](https://github.com/catppuccin/catppuccin) theme for YouTube, plus a companion userscript, built from
 the Catppuccin userstyle, a lavender accent theme, and Tabview YouTube Totara.
 
-## Install
-
-| File | Install with | Link |
-|---|---|---|
-| Theme | [Stylus](https://add0n.com/stylus.html) | [youtube-catppuccin-consolidated.user.less](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less) |
-| Userscript | [ScriptCat](https://scriptcat.org/) (or another userscript manager) | [youtube-catppuccin-consolidated.user.js](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.js) |
-
-Open each link with the extension installed and it offers to install. Both files carry update links, so Stylus and
-ScriptCat pick up new versions through their normal update checks.
-
-Install both, and disable the standalone Tabview YouTube Totara script if you have it: the userscript already
-includes it, and two copies conflict.
-
 ## What it does
 
 - Catppuccin colors across YouTube, using your chosen flavor and accent, including YouTube's newer color tokens.
@@ -30,11 +17,63 @@ includes it, and two copies conflict.
 - Shift-click a video, or choose "Open without playing" in its three-dot menu, to open its page with the video paused.
 - Optional: hide the voice search and Create buttons; keep YouTube's black background.
 
-Options are in the theme's settings in Stylus.
+## Install
+
+There are two parts. The **theme** does the colors and layout; the **userscript** adds the tabs, buttons and other
+features. They are made to be used together, so install both.
+
+### 1. Get the two browser extensions
+
+| Extension | Used for | Get it |
+|---|---|---|
+| Stylus | the theme | [Firefox](https://addons.mozilla.org/firefox/addon/styl-us/) · [Chrome](https://chromewebstore.google.com/detail/stylus/clngdbkpkpeebahjckkjfobafhncgmne) |
+| ScriptCat | the userscript | [scriptcat.org](https://scriptcat.org/) has links for each browser |
+
+LibreWolf and other Firefox-based browsers use the Firefox versions. On Chrome-based browsers, ScriptCat also needs
+permission to run userscripts; it tells you how to turn that on.
+
+### 2. Install the theme
+
+1. Open **[the theme file](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less)**. Stylus shows an install page.
+2. Click **Install style**.
+
+If you only see plain text, copy all of it, open Stylus > **Manage**, tick **as UserCSS**, click **Write new style**,
+paste over what's there and save.
+
+### 3. Install the userscript
+
+1. If you already have the standalone Tabview YouTube Totara script, disable it. This userscript includes it, and two
+   copies conflict.
+2. Open **[the userscript file](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.js)**. ScriptCat shows an install page.
+3. Click **Install**.
+
+If you only see plain text, copy all of it, open the ScriptCat dashboard, create a new script, paste over what's there
+and save.
+
+### 4. Reload YouTube
+
+Refresh any open YouTube tabs. To check that both parts work: the page is in Catppuccin colors (theme), and videos have
+Info, Comments and Videos tabs beside the player (userscript).
+
+### Options
+
+In Stylus, open the theme's settings (the gear beside it) to change the flavor, the accent color, YouTube's own black
+background, the one-screen watch page, and more. The defaults are Mocha with a Mauve accent.
+
+### Updates
+
+Stylus and ScriptCat check for new versions on their own, and you can run their update checks by hand at any time.
+Installing from the links above is all this needs.
+
+Each version is also listed under
+[Releases](https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/releases), with the file attached. Theme
+releases are tagged `theme-v…` and userscript releases `userscript-v…`, because the two are numbered separately. To go
+back to an older version, install the file from its release and turn off updates for it.
 
 ## Development
 
 After changing either file, bump its `@version` (Stylus and ScriptCat only update when it increases) and push.
+Then publish a release for the changed file, tagged `theme-v<version>` or `userscript-v<version>`, with the file attached.
 
 `tests/` holds browser checks that run the theme and userscript against live YouTube in Firefox:
 
