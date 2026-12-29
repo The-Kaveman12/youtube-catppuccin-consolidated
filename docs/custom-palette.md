@@ -42,7 +42,7 @@ At the top of the file, select everything from the very first line down to and i
 @homepageURL https://github.com/YOUR-USERNAME/youtube-catppuccin-consolidated
 @updateURL https://raw.githubusercontent.com/YOUR-USERNAME/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
 @description My own color version of YouTube Catppuccin Consolidated.
-@author Catppuccin, Kaleb, YOUR-USERNAME
+@author Catppuccin, The-Kaveman12, YOUR-USERNAME
 @license MIT
 
 @preprocessor less

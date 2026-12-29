@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
-// @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.9.0
+// @namespace    https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
+// @version      1.9.1
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
-// @author       Kaleb; Tabview YouTube Totara by CY Fung
+// @author       The-Kaveman12; Tabview YouTube Totara by CY Fung
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/assets/icon-128.png
 // @homepageURL  https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
