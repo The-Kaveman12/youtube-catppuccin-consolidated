@@ -343,54 +343,98 @@ async function homeFilterBar() {
   } finally { await browser.close(); }
 }
 
-// Right-click a video > ScriptCat > "Open without playing"
-async function openPaused() {
+// "Open without playing" in a video's three-dot menu, up to the video being held and then played
+async function openPausedFrom(page, logs, card, kind) {
+  const player = () => page.evaluate(() => {
+    const p = document.querySelector('#movie_player'), v = p?.querySelector('video');
+    return { id: new URLSearchParams(location.search).get('v'), playing: p?.getVideoData?.().video_id, paused: v?.paused, time: v?.currentTime, sameLoad: !!window.__ctpSameLoad };
+  });
+  const menu = () => page.evaluate(() => {
+    const d = [...document.querySelectorAll('ytd-popup-container tp-yt-iron-dropdown')].find((x) => x.getClientRects().length);
+    if (!d) return null;
+    const box = d.getBoundingClientRect();
+    const rows = [...d.querySelectorAll('.ytListItemViewModelTitle, tp-yt-paper-item yt-formatted-string')].filter((t) => t.getClientRects().length).map((t) => {
+      const row = t.closest('yt-list-item-view-model, #ctp-open-paused-row, tp-yt-paper-item'), r = row.getBoundingClientRect(), svgs = [...row.querySelectorAll('svg')].filter((i) => i.getClientRects().length), s = svgs[0]?.getBoundingClientRect();
+      const x = t.getBoundingClientRect();
+      return { text: t.textContent.trim(), h: Math.round(r.height), textX: Math.round(x.x), textH: Math.round(x.height), icons: svgs.length, icon: s && `${Math.round(s.x)}/${Math.round(s.width)}x${Math.round(s.height)}`,
+        inside: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && x.right <= box.right + 1 };
+    });
+    return { rows, onScreen: box.right <= innerWidth && box.bottom <= innerHeight };
+  });
+  const LABEL = 'Open without playing';
+  const target = await card.evaluate((c) => new URL([...c.querySelectorAll('a[href*="/watch?"]')][0].href).searchParams.get('v'));
+  await page.evaluate(() => {
+    window.__ctpSameLoad = true;
+    window.__media = [];
+    for (const type of ['play', 'pause']) {
+      document.addEventListener(type, (e) => { if (e.target.closest?.('#movie_player')) window.__media.push(`${type}@${e.target.currentTime.toFixed(2)} ${new URLSearchParams(location.search).get('v')}`); }, true);
+    }
+  });
+  const dots = card.locator('ytd-menu-renderer button, [class*="MenuButton"] button').locator('visible=true').first();
+  await card.hover();
+  // Twice, since YouTube reuses the menu
+  for (const pass of ['first', 'second']) {
+    await dots.click();
+    await page.waitForTimeout(1200);
+    // YouTube's own icons load separately
+    for (let i = 0; i < 10 && !(await menu())?.rows.every((r) => r.icon); i++) await page.waitForTimeout(300);
+    const m = await menu();
+    const ours = m?.rows.filter((r) => r.text === LABEL) || [], other = m?.rows.find((r) => r.text !== LABEL);
+    check(`${kind}: menu has the entry once (${pass} opening)`, ours.length === 1, m?.rows.map((r) => r.text).join(', '));
+    check(`${kind}: it lines up with YouTube's entries (${pass} opening)`, ours[0] && ours[0].h === other.h && ours[0].textX === other.textX && ours[0].textH === other.textH && ours[0].icon === other.icon && ours[0].icons === 1 && ours[0].inside && m.onScreen, JSON.stringify([ours[0], other, m?.onScreen]));
+    if (pass === 'first') { await shot(page, `open-paused-menu-${kind}`); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  }
+  await page.locator('ytd-popup-container').getByText(LABEL, { exact: true }).locator('visible=true').first().click({ timeout: 5000 });
+  // YouTube has to try to start it, or "paused" would prove nothing; then outlast the hold
+  const tried = await page.waitForFunction((id) => window.__media.some((m) => m.startsWith('play@') && m.endsWith(id)), target, { timeout: 25000 }).then(() => true, () => false);
+  await page.waitForTimeout(4500);
+  check(`${kind}: YouTube tried to start it and was held`, tried, (await page.evaluate(() => window.__media)).join(', '));
+  const opened = await player();
+  check(`${kind}: the video opens, without a full reload`, opened.id === target && opened.playing === target && opened.sameLoad, `${target} ${JSON.stringify(opened)}`);
+  check(`${kind}: it stays paused at the start`, opened.paused && opened.time < 0.5, `paused ${opened.paused} at ${opened.time}s`);
+  check(`${kind}: the menu is closed`, await menu() === null);
+  await page.click('#movie_player .ytp-play-button');
+  await page.waitForTimeout(3000);
+  const resumed = await player();
+  check(`${kind}: the play button starts it`, !resumed.paused && resumed.time > opened.time, JSON.stringify(resumed));
+
+  // Shift-click the title of a video beside the player
+  await page.click('#right-tabs [tyt-tab-content="#tab-videos"]');
+  const next = page.locator(`#tab-videos a[href*="/watch?v="]:not([href*="${target}"])`).locator('visible=true').first();
+  await next.waitFor({ timeout: 10000 });
+  const nextId = new URL(await next.getAttribute('href'), 'https://www.youtube.com').searchParams.get('v');
+  await next.click({ modifiers: ['Shift'] });
+  const triedNext = await page.waitForFunction((id) => window.__media.some((m) => m.startsWith('play@') && m.endsWith(id)), nextId, { timeout: 15000 }).then(() => true, () => false);
+  await page.waitForTimeout(3500);
+  const shifted = await player();
+  check(`${kind}: Shift-click opens a video paused, in the same tab`, triedNext && shifted.id === nextId && shifted.sameLoad && shifted.paused && shifted.time < 0.5 && page.context().pages().length === 1,
+    `${nextId} ${JSON.stringify(shifted)} tabs ${page.context().pages().length}`);
+  check(`${kind}: no script errors`, !logs.some((l) => /Catppuccin|USERSCRIPT/.test(l)), logs.join(' | ').slice(0, 300));
+}
+
+// Suggested videos use YouTube's newer menu
+async function openPausedSuggested() {
   const { browser, page, logs } = await open(watch(VIDEO));
   try {
-    const player = () => page.evaluate(() => {
-      const v = document.querySelector('#movie_player video');
-      return { id: new URLSearchParams(location.search).get('v'), playing: document.querySelector('#movie_player').getVideoData?.().video_id,
-        paused: v.paused, time: v.currentTime, state: document.querySelector('#movie_player').getPlayerState?.(), sameLoad: !!window.__ctpSameLoad };
-    });
-    await page.waitForFunction(() => document.querySelector('#movie_player video')?.currentTime > 0, null, { timeout: 20000 }).catch(() => {});
-    const before = await player();
-    check('a normally opened video plays by itself', !before.paused && before.time > 0, JSON.stringify(before));
-    // Real right-click on a suggested video, then the menu entry's action
     await page.click('#right-tabs [tyt-tab-content="#tab-videos"]');
-    const link = page.locator(`#tab-videos a[href*="/watch?v="]:not([href*="${before.id}"])`).locator('visible=true').first();
-    await link.waitFor({ timeout: 10000 });
-    const target = new URL(await link.getAttribute('href'), 'https://www.youtube.com').searchParams.get('v');
-    await page.evaluate(() => {
-      window.__ctpSameLoad = true;
-      window.__media = [];
-      for (const type of ['play', 'playing', 'pause']) {
-        document.addEventListener(type, (e) => { if (e.target.closest?.('#movie_player')) window.__media.push(`${type}@${e.target.currentTime.toFixed(2)} ${new URLSearchParams(location.search).get('v')}`); }, true);
-      }
-    });
-    await link.click({ button: 'right' });
-    check('right-clicking does not open the video', (await player()).id === before.id);
-    await page.evaluate(() => window.__menuCommands['Open without playing']());
-    // YouTube has to try to start it, or "paused" would prove nothing; then outlast the hold
-    const tried = await page.waitForFunction((id) => window.__media.some((m) => m.startsWith('play@') && m.endsWith(id)), target, { timeout: 25000 }).then(() => true, () => false);
-    await page.waitForTimeout(5000);
-    check('YouTube tried to start it and was held', tried, (await page.evaluate(() => window.__media)).join(', '));
-    const opened = await player();
-    check('the right-clicked video opens', opened.id === target && opened.playing === target, `${target} ${JSON.stringify(opened)}`);
-    check('it opens without a full reload', opened.sameLoad);
-    check('it stays paused at the start', opened.paused && opened.time < 0.5, `paused ${opened.paused} at ${opened.time}s, state ${opened.state}`);
-    await shot(page, 'open-paused');
-    await page.click('#movie_player .ytp-play-button');
-    await page.waitForTimeout(4000);
-    const resumed = await player();
-    check('the play button starts it', !resumed.paused && resumed.time > opened.time, JSON.stringify(resumed));
-    check('no script errors', !logs.some((l) => /Catppuccin|USERSCRIPT/.test(l)), logs.join(' | ').slice(0, 300));
+    const card = page.locator('#tab-videos yt-lockup-view-model:has(a[href*="/watch?v="])').locator('visible=true').first();
+    await card.waitFor({ timeout: 10000 });
+    await openPausedFrom(page, logs, card, 'suggested');
+  } finally { await browser.close(); }
+}
+
+// Search results use the older one
+async function openPausedSearch() {
+  const { browser, page, logs } = await open('https://www.youtube.com/results?search_query=catppuccin', { waitFor: 'ytd-video-renderer' });
+  try {
+    await openPausedFrom(page, logs, page.locator('ytd-video-renderer').locator('visible=true').first(), 'search');
   } finally { await browser.close(); }
 }
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
-  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar, openPaused];
+  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar, openPausedSuggested, openPausedSearch];
   for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }

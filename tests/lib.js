@@ -68,8 +68,7 @@ async function open(url, { width = 1918, height = 960, scale = 1, theme = true, 
         parent.appendChild(el);
         return el;
       };
-      window.__menuCommands = {};
-      window.GM_registerMenuCommand = function (name, fn) { window.__menuCommands[name] = fn; };
+      window.GM_registerMenuCommand = function () {};
       window.GM_getResourceText = function () { return ''; };
       window.GM = { getResourceText: async () => '' };
       try { (function () { ${lib}\n;${userscript}\n })(); } catch (e) { console.error('USERSCRIPT ERROR', e); }

@@ -27,7 +27,7 @@ includes it, and two copies conflict.
 - An accent-colored favicon and browser theme color.
 - A home page filter bar that starts collapsed (expand it with the "N more" chip), with custom feed chips hidden.
 - On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
-- Right-click a video and choose ScriptCat > "Open without playing" to open its page with the video paused.
+- Shift-click a video, or choose "Open without playing" in its three-dot menu, to open its page with the video paused.
 - Optional: hide the voice search and Create buttons; keep YouTube's black background.
 
 Options are in the theme's settings in Stylus.

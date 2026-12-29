@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.8.0
+// @version      1.9.0
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -14,7 +14,6 @@
 // @exclude      /^https?://\w+\.youtube\.com\/live_chat.*$/
 // @exclude      /^https?://\S+\.(txt|png|jpg|jpeg|gif|xml|svg|manifest|log|ini)[^\/]*$/
 // @grant        GM_addElement
-// @grant        GM_registerMenuCommand
 // @require      https://cdn.jsdelivr.net/gh/cyfung1031/userscript-supports@c2b707e4977f77792042d4a5015fb188aae4772e/library/nextBrowserTick.min.js
 // @noframes
 // @run-at       document-start
@@ -439,11 +438,14 @@ function ctpSponsorPill() {
   }, 1000);
 }
 
-// Right-click a video > ScriptCat > "Open without playing". The menu entry is
-// registered from the sandbox (GM_registerMenuCommand, below), which signals
-// this page routine with a "ctp-open-paused" event. It opens the video that was
-// right-clicked and pauses it as it starts, once; after that, or as soon as you
-// use the player, playback is left alone.
+// "Open without playing": Shift-click a video, or pick the entry in its
+// three-dot menu. It opens the video and pauses it as it starts, once; after that, or as soon as you use the
+// player, playback is left alone.
+//
+// YouTube has two kinds of menu. The older one is drawn from readable data
+// (ytd-menu-popup-renderer), so the entry is added there and YouTube draws it.
+// The newer one keeps its data out of reach, so a copy of one of its rows is
+// added instead. Both happen as the menu opens.
 function ctpOpenPaused() {
   'use strict';
 
@@ -455,7 +457,14 @@ function ctpOpenPaused() {
     + 'ytm-shorts-lockup-view-model, ytd-video-preview';
   const LINK = 'a[href*="/watch?"], a[href*="/shorts/"]';
 
-  let picked = null;  // the right-clicked video
+  const LABEL = 'Open without playing';
+  const ICON = 'M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 2a9 9 0 1 1 0 18 9 9 0 0 1 0-18ZM9 8h2v8H9V8Zm4 0h2v8h-2V8Z';
+  const ROW_ID = 'ctp-open-paused-row';
+  const OWN_ICON = 'ctp-open-paused-icon';
+  const MENU_WAIT_MS = 2000;  // how long a menu may take to open and fill
+
+  let picked = null;  // the video whose menu was opened
+  let watching = 0;   // identifies the latest menu, so older waits stop
   let hold = null;    // { id, until }
 
   // The video a link points to; a Short opens on the normal watch page
@@ -469,11 +478,6 @@ function ctpOpenPaused() {
     return id ? { id, url: url.pathname + url.search, params: url.searchParams } : null;
   }
 
-  window.addEventListener('contextmenu', (e) => {
-    const el = e.composedPath().find((n) => n instanceof Element);
-    picked = el ? parse(el.closest(LINK)) || parse(el.closest(CARD)?.querySelector(LINK)) : null;
-  }, true);
-
   const openId = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
 
   function setHold(value) {
@@ -484,9 +488,8 @@ function ctpOpenPaused() {
     } catch (e) { /* storage unavailable: only the full-reload fallback needs it */ }
   }
 
-  document.addEventListener(KEY, () => {
-    const video = picked;
-    if (!video || video.id === openId()) return;
+  function openPaused(video) {
+    if (!video) return;
     setHold({ id: video.id, until: Date.now() + LOAD_MS });
     const watchEndpoint = { videoId: video.id };
     if (video.params.get('list')) watchEndpoint.playlistId = video.params.get('list');
@@ -502,7 +505,130 @@ function ctpOpenPaused() {
     }));
     // If YouTube ignored that, load the page normally; the hold survives in sessionStorage
     setTimeout(() => { if (hold && hold.id === video.id && openId() !== video.id) location.assign(video.url); }, 2500);
-  });
+  }
+
+  // ----- The menu entry -----
+  function icon() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', OWN_ICON);
+    svg.style.cssText = 'pointer-events: none; display: block; width: 100%; height: 100%; fill: currentcolor;';
+    svg.appendChild(document.createElementNS(svg.namespaceURI, 'path')).setAttribute('d', ICON);
+    return svg;
+  }
+
+  // YouTube's own pause icon is solid, unlike the outlined ones beside it. It
+  // loads late, so it is hidden by a rule rather than replaced.
+  const style = document.createElement('style');
+  style.textContent = `yt-icon:has(> .${OWN_ICON}) > :not(.${OWN_ICON}) { display: none !important; }`;
+  document.documentElement.appendChild(style);
+
+  // The menu was sized and placed for its own rows
+  function refit(el) {
+    const popup = el.closest('tp-yt-iron-dropdown');
+    if (popup && typeof popup.refit === 'function') popup.refit();
+  }
+
+  // Older menu: add the entry to the data and let YouTube draw it
+  function addToData(menu) {
+    const items = menu.data && menu.data.items;
+    if (!Array.isArray(items) || !items.length || items.some((i) => i.menuServiceItemRenderer?.ctpOpenPaused)) return;
+    const entry = { menuServiceItemRenderer: {
+      text: { runs: [{ text: LABEL }] },
+      icon: { iconType: 'PAUSE' },
+      serviceEndpoint: { signalServiceEndpoint: { signal: 'CLIENT_SIGNAL', actions: [] } },
+      ctpOpenPaused: true,
+    } };
+    menu.data = { ...menu.data, items: [...items, entry] };
+    requestAnimationFrame(() => refit(menu));
+  }
+
+  // Newer menu: copy one of the open menu's rows. Only the row's plain contents
+  // are copied; a copied YouTube element would try to draw itself from no data.
+  function addRow(list) {
+    const model = [...list.querySelectorAll('yt-list-item-view-model')].find((r) => r.getAttribute('class') && r.querySelector('button') && r.querySelector('svg'));
+    if (!model) return;
+    const row = document.createElement('div');
+    row.id = ROW_ID;
+    row.className = model.getAttribute('class');  // YouTube's elements hide .className
+    row.setAttribute('role', 'presentation');
+    for (const child of model.children) row.appendChild(child.cloneNode(true));
+    const title = row.querySelector('.ytListItemViewModelTitle');
+    if (!title) return;
+    title.textContent = LABEL;
+    row.querySelector('svg').replaceWith(icon());
+    row.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const video = picked;
+      const popup = row.closest('tp-yt-iron-dropdown');
+      if (popup && typeof popup.close === 'function') popup.close();
+      row.remove();
+      openPaused(video);
+    });
+    list.appendChild(row);
+    refit(list);
+  }
+
+  // Runs while the menu opens, since YouTube may redraw it as it fills
+  function watchMenu(id, until) {
+    if (id !== watching || Date.now() > until) return;
+    const popups = [...document.querySelectorAll('ytd-popup-container tp-yt-iron-dropdown')].filter((d) => d.getClientRects().length);
+    for (const popup of popups) {
+      const list = popup.querySelector('yt-list-view-model[role="menu"]');
+      if (list && !list.querySelector('#' + ROW_ID)) addRow(list);
+      const older = popup.querySelector('ytd-menu-popup-renderer');
+      if (older) addToData(older);
+      for (const item of popup.querySelectorAll('ytd-menu-service-item-renderer')) {
+        const slot = item.data?.ctpOpenPaused && item.querySelector('yt-icon');
+        if (slot && !slot.querySelector('.' + OWN_ICON)) slot.appendChild(icon());
+      }
+    }
+    requestAnimationFrame(() => watchMenu(id, until));
+  }
+
+  // The video a Shift-click lands on: a link to one, or a card's bare areas.
+  // Buttons, channel links and links into the open video keep their own action.
+  function shiftClicked(e, el) {
+    if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.button !== 0) return null;
+    const link = el.closest(LINK);
+    const card = !link && !el.closest('a, button, [role="button"]') && el.closest(CARD);
+    const video = parse(link) || (card && [...card.querySelectorAll(LINK)].map(parse).find(Boolean));
+    return video && video.id !== openId() ? video : null;
+  }
+
+  window.addEventListener('click', (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || el.closest('#' + ROW_ID)) return;
+    const shifted = shiftClicked(e, el);
+    if (shifted) {
+      // Otherwise the browser opens it in a new window
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openPaused(shifted);
+      return;
+    }
+    const entry = el.closest('ytd-menu-service-item-renderer');
+    if (entry) {
+      // YouTube closes its own menu on this click
+      if (entry.data?.ctpOpenPaused) { const video = picked; setTimeout(() => openPaused(video), 0); }
+      return;
+    }
+    // YouTube reuses menu elements, so clear what was added to the last one
+    document.querySelectorAll(`#${ROW_ID}, .${OWN_ICON}`).forEach((n) => n.remove());
+    const card = el.closest(CARD);
+    const oldMenu = card && el.closest('ytd-menu-renderer');
+    const newMenu = card && el.closest('button')?.closest('[class*="Menu"]');
+    if (!oldMenu && !(newMenu && card.contains(newMenu))) {
+      watching++;
+      return;
+    }
+    const link = [...card.querySelectorAll(LINK)].map(parse).find(Boolean);
+    picked = link && link.id !== openId() ? link : null;
+    const id = ++watching;
+    if (!picked) return;
+    watchMenu(id, Date.now() + MENU_WAIT_MS);
+  }, true);
 
   document.addEventListener('play', (e) => {
     if (!hold) return;
@@ -548,12 +674,6 @@ function ctpOpenPaused() {
   if (!root.hasAttribute('data-ctp-page')) {
     ctpPageMain();
     root.setAttribute('data-ctp-page', 'sandbox');
-  }
-  // nested: false puts it directly in ScriptCat's right-click submenu
-  if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('Open without playing', () => {
-      document.dispatchEvent(new CustomEvent('ctp-open-paused'));
-    }, { nested: false });
   }
 })();
 
