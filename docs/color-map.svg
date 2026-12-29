@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="15" role="img" aria-label="Simplified YouTube page showing which color name is used for each area">
+  <rect width="1000" height="560" rx="14" fill="#1b211c"/>
+  <text x="24" y="38" fill="#dbe5dc" font-size="17" font-weight="600">base: page background</text>
+  <rect x="330" y="16" width="340" height="34" rx="17" fill="#1b211c" stroke="#2b342d"/>
+  <text x="350" y="38" fill="#abb8ae">base: search box</text>
+  <rect x="24" y="68" width="600" height="300" rx="12" fill="#0f1310"/>
+  <text x="324" y="212" fill="#93a297" text-anchor="middle">(video)</text>
+  <rect x="44" y="336" width="560" height="6" rx="3" fill="#4c594f"/>
+  <rect x="44" y="336" width="230" height="6" rx="3" fill="#8fce94"/>
+  <circle cx="274" cy="339" r="8" fill="#8fce94"/>
+  <text x="44" y="322" fill="#8fce94">mauve (the accent): progress bar</text>
+  <text x="24" y="404" fill="#dbe5dc" font-size="20" font-weight="600">text: titles and main writing</text>
+  <text x="24" y="432" fill="#abb8ae">subtext0: smaller details</text>
+  <rect x="24" y="452" width="220" height="40" rx="20" fill="#8fce94"/>
+  <text x="134" y="477" fill="#1b211c" text-anchor="middle" font-weight="600">mauve: Subscribe button</text>
+  <rect x="256" y="452" width="180" height="40" rx="20" fill="#2b342d"/>
+  <text x="346" y="477" fill="#dbe5dc" text-anchor="middle">surface0: buttons</text>
+  <rect x="448" y="452" width="176" height="40" rx="20" fill="#3b463d"/>
+  <text x="536" y="477" fill="#dbe5dc" text-anchor="middle">surface1: on hover</text>
+  <path d="M648 116V80a12 12 0 0 1 12-12h304a12 12 0 0 1 12 12v36z" fill="#151a16"/><rect x="730" y="68" width="96" height="48" fill="#2b342d"/><rect x="648" y="68" width="328" height="424" rx="12" fill="none" stroke="#2b342d"/>
+  <text x="668" y="100" fill="#dbe5dc">Info</text><text x="744" y="100" fill="#dbe5dc">Comments</text><text x="846" y="100" fill="#dbe5dc">Videos</text>
+  <rect x="730" y="113" width="96" height="3" fill="#8fce94"/>
+  <text x="668" y="150" fill="#8fce94">mauve: line under the selected tab, links</text>
+  <text x="668" y="196" fill="#dbe5dc">mantle: other tabs, menus</text>
+  <text x="668" y="232" fill="#a5d68a">green: success messages</text>
+  <text x="668" y="268" fill="#e8ac78">peach: warnings</text>
+  <text x="668" y="304" fill="#e88a80">red: errors</text>
+  <text x="668" y="340" fill="#7c8b80">overlay1: greyed-out writing</text>
+  <text x="24" y="534" fill="#93a297">Shown in the guide's example palette, "Forest". Not an exact copy of the page.</text>
+</svg>

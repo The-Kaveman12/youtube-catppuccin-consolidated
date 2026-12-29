@@ -60,6 +60,11 @@ Info, Comments and Videos tabs beside the player (userscript).
 In Stylus, open the theme's settings (the gear beside it) to change the flavor, the accent color, YouTube's own black
 background, the one-screen watch page, and more. The defaults are Mocha with a Mauve accent.
 
+### Your own colors
+
+Want a completely different palette? **[Make your own color version](docs/custom-palette.md)** is a step-by-step guide, no
+coding experience needed.
+
 ### Updates
 
 Stylus and ScriptCat check for new versions on their own, and you can run their update checks by hand at any time.
