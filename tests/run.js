@@ -343,10 +343,54 @@ async function homeFilterBar() {
   } finally { await browser.close(); }
 }
 
+// Right-click a video > ScriptCat > "Open without playing"
+async function openPaused() {
+  const { browser, page, logs } = await open(watch(VIDEO));
+  try {
+    const player = () => page.evaluate(() => {
+      const v = document.querySelector('#movie_player video');
+      return { id: new URLSearchParams(location.search).get('v'), playing: document.querySelector('#movie_player').getVideoData?.().video_id,
+        paused: v.paused, time: v.currentTime, state: document.querySelector('#movie_player').getPlayerState?.(), sameLoad: !!window.__ctpSameLoad };
+    });
+    await page.waitForFunction(() => document.querySelector('#movie_player video')?.currentTime > 0, null, { timeout: 20000 }).catch(() => {});
+    const before = await player();
+    check('a normally opened video plays by itself', !before.paused && before.time > 0, JSON.stringify(before));
+    // Real right-click on a suggested video, then the menu entry's action
+    await page.click('#right-tabs [tyt-tab-content="#tab-videos"]');
+    const link = page.locator(`#tab-videos a[href*="/watch?v="]:not([href*="${before.id}"])`).locator('visible=true').first();
+    await link.waitFor({ timeout: 10000 });
+    const target = new URL(await link.getAttribute('href'), 'https://www.youtube.com').searchParams.get('v');
+    await page.evaluate(() => {
+      window.__ctpSameLoad = true;
+      window.__media = [];
+      for (const type of ['play', 'playing', 'pause']) {
+        document.addEventListener(type, (e) => { if (e.target.closest?.('#movie_player')) window.__media.push(`${type}@${e.target.currentTime.toFixed(2)} ${new URLSearchParams(location.search).get('v')}`); }, true);
+      }
+    });
+    await link.click({ button: 'right' });
+    check('right-clicking does not open the video', (await player()).id === before.id);
+    await page.evaluate(() => window.__menuCommands['Open without playing']());
+    // YouTube has to try to start it, or "paused" would prove nothing; then outlast the hold
+    const tried = await page.waitForFunction((id) => window.__media.some((m) => m.startsWith('play@') && m.endsWith(id)), target, { timeout: 25000 }).then(() => true, () => false);
+    await page.waitForTimeout(5000);
+    check('YouTube tried to start it and was held', tried, (await page.evaluate(() => window.__media)).join(', '));
+    const opened = await player();
+    check('the right-clicked video opens', opened.id === target && opened.playing === target, `${target} ${JSON.stringify(opened)}`);
+    check('it opens without a full reload', opened.sameLoad);
+    check('it stays paused at the start', opened.paused && opened.time < 0.5, `paused ${opened.paused} at ${opened.time}s, state ${opened.state}`);
+    await shot(page, 'open-paused');
+    await page.click('#movie_player .ytp-play-button');
+    await page.waitForTimeout(4000);
+    const resumed = await player();
+    check('the play button starts it', !resumed.paused && resumed.time > opened.time, JSON.stringify(resumed));
+    check('no script errors', !logs.some((l) => /Catppuccin|USERSCRIPT/.test(l)), logs.join(' | ').slice(0, 300));
+  } finally { await browser.close(); }
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
-  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar];
+  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar, openPaused];
   for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }

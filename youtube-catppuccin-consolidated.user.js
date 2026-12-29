@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Catppuccin Consolidated
 // @namespace    https://kaleb.sh/yt-consolidated
-// @version      1.7.1
+// @version      1.8.0
 // @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       Kaleb; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -14,6 +14,7 @@
 // @exclude      /^https?://\w+\.youtube\.com\/live_chat.*$/
 // @exclude      /^https?://\S+\.(txt|png|jpg|jpeg|gif|xml|svg|manifest|log|ini)[^\/]*$/
 // @grant        GM_addElement
+// @grant        GM_registerMenuCommand
 // @require      https://cdn.jsdelivr.net/gh/cyfung1031/userscript-supports@c2b707e4977f77792042d4a5015fb188aae4772e/library/nextBrowserTick.min.js
 // @noframes
 // @run-at       document-start
@@ -438,6 +439,92 @@ function ctpSponsorPill() {
   }, 1000);
 }
 
+// Right-click a video > ScriptCat > "Open without playing". The menu entry is
+// registered from the sandbox (GM_registerMenuCommand, below), which signals
+// this page routine with a "ctp-open-paused" event. It opens the video that was
+// right-clicked and pauses it as it starts, once; after that, or as soon as you
+// use the player, playback is left alone.
+function ctpOpenPaused() {
+  'use strict';
+
+  const KEY = 'ctp-open-paused';
+  const LOAD_MS = 30000;   // give up if the video hasn't started by then
+  const SETTLE_MS = 3000;  // keep holding this long after the first pause, for the player's own retries
+  const CARD = 'ytd-rich-item-renderer, yt-lockup-view-model, ytd-video-renderer, ytd-compact-video-renderer, '
+    + 'ytd-grid-video-renderer, ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer, '
+    + 'ytm-shorts-lockup-view-model, ytd-video-preview';
+  const LINK = 'a[href*="/watch?"], a[href*="/shorts/"]';
+
+  let picked = null;  // the right-clicked video
+  let hold = null;    // { id, until }
+
+  // The video a link points to; a Short opens on the normal watch page
+  function parse(link) {
+    if (!link) return null;
+    const url = new URL(link.href, location.origin);
+    if (!/(^|\.)youtube\.com$/.test(url.hostname)) return null;
+    const short = url.pathname.match(/^\/shorts\/([\w-]+)/);
+    if (short) return { id: short[1], url: '/watch?v=' + short[1], params: new URLSearchParams() };
+    const id = url.pathname === '/watch' && url.searchParams.get('v');
+    return id ? { id, url: url.pathname + url.search, params: url.searchParams } : null;
+  }
+
+  window.addEventListener('contextmenu', (e) => {
+    const el = e.composedPath().find((n) => n instanceof Element);
+    picked = el ? parse(el.closest(LINK)) || parse(el.closest(CARD)?.querySelector(LINK)) : null;
+  }, true);
+
+  const openId = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
+
+  function setHold(value) {
+    hold = value;
+    try {
+      if (value) sessionStorage.setItem(KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(KEY);
+    } catch (e) { /* storage unavailable: only the full-reload fallback needs it */ }
+  }
+
+  document.addEventListener(KEY, () => {
+    const video = picked;
+    if (!video || video.id === openId()) return;
+    setHold({ id: video.id, until: Date.now() + LOAD_MS });
+    const watchEndpoint = { videoId: video.id };
+    if (video.params.get('list')) watchEndpoint.playlistId = video.params.get('list');
+    if (video.params.get('index')) watchEndpoint.index = Math.max(0, parseInt(video.params.get('index'), 10) - 1) || 0;
+    if (parseInt(video.params.get('t'), 10)) watchEndpoint.startTimeSeconds = parseInt(video.params.get('t'), 10);
+    // YouTube's own in-page navigation, the same as clicking the video
+    document.querySelector('ytd-app')?.dispatchEvent(new CustomEvent('yt-navigate', {
+      bubbles: true, composed: true,
+      detail: { endpoint: {
+        commandMetadata: { webCommandMetadata: { url: video.url, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
+        watchEndpoint,
+      } },
+    }));
+    // If YouTube ignored that, load the page normally; the hold survives in sessionStorage
+    setTimeout(() => { if (hold && hold.id === video.id && openId() !== video.id) location.assign(video.url); }, 2500);
+  });
+
+  document.addEventListener('play', (e) => {
+    if (!hold) return;
+    if (Date.now() > hold.until) { setHold(null); return; }
+    const player = e.target instanceof Element && e.target.closest('#movie_player');
+    if (!player || openId() !== hold.id) return;
+    e.target.pause();
+    if (typeof player.pauseVideo === 'function') player.pauseVideo();
+    if (!hold.paused) setHold({ id: hold.id, until: Date.now() + SETTLE_MS, paused: true });
+  }, true);
+
+  // Using the player or keyboard on the opened page means you want control back
+  const release = (e) => {
+    if (!hold || !e.isTrusted || openId() !== hold.id) return;
+    if (e.type === 'keydown' || (e.target instanceof Element && e.target.closest('#movie_player'))) setHold(null);
+  };
+  window.addEventListener('pointerdown', release, true);
+  window.addEventListener('keydown', release, true);
+
+  try { hold = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* nothing held */ }
+}
+
 (() => {
   const root = document.documentElement;
   // YouTube enforces Trusted Types, so the injected script text must pass a
@@ -452,7 +539,7 @@ function ctpSponsorPill() {
     console.error('[YouTube Catppuccin] could not create a Trusted Types policy', e);
   }
   try {
-    GM_addElement(document.head || root, 'script', { textContent: [ctpPageMain, ctpSponsorPill].map((f) => `try { (${f})(); } catch (e) { console.error('[YouTube Catppuccin] ${f.name} failed to start', e); }`).join('\n') });
+    GM_addElement(document.head || root, 'script', { textContent: [ctpPageMain, ctpSponsorPill, ctpOpenPaused].map((f) => `try { (${f})(); } catch (e) { console.error('[YouTube Catppuccin] ${f.name} failed to start', e); }`).join('\n') });
   } catch (e) {
     console.error('[YouTube Catppuccin] could not inject page code', e);
   }
@@ -461,6 +548,12 @@ function ctpSponsorPill() {
   if (!root.hasAttribute('data-ctp-page')) {
     ctpPageMain();
     root.setAttribute('data-ctp-page', 'sandbox');
+  }
+  // nested: false puts it directly in ScriptCat's right-click submenu
+  if (typeof GM_registerMenuCommand === 'function') {
+    GM_registerMenuCommand('Open without playing', () => {
+      document.dispatchEvent(new CustomEvent('ctp-open-paused'));
+    }, { nested: false });
   }
 })();
 
