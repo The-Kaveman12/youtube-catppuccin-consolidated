@@ -7,8 +7,8 @@ const less = require('less');
 const { firefox } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const THEME = path.join(ROOT, 'youtube-catppuccin-consolidated.user.less');
-const SCRIPT = path.join(ROOT, 'youtube-catppuccin-consolidated.user.js');
+const THEME = path.join(ROOT, 'youtube-tabbed-catppuccin.user.less');
+const SCRIPT = path.join(ROOT, 'youtube-tabbed-catppuccin.user.js');
 const OUT = path.join(__dirname, 'output');
 
 // Default values of the theme's @var settings, read from its header

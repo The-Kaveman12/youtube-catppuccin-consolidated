@@ -1,5 +1,5 @@
 {
-  "name": "youtube-catppuccin-consolidated-tests",
+  "name": "youtube-tabbed-catppuccin-tests",
   "private": true,
   "description": "Browser checks for the theme and userscript against live YouTube",
   "scripts": {

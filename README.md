@@ -1,4 +1,4 @@
-# YouTube Catppuccin Consolidated
+# YouTube Tabbed Catppuccin
 
 A [Catppuccin](https://github.com/catppuccin/catppuccin) theme for YouTube, plus a companion userscript, built from
 the Catppuccin userstyle, a lavender accent theme, and Tabview YouTube Totara.
@@ -34,7 +34,7 @@ permission to run userscripts; it tells you how to turn that on.
 
 ### 2. Install the theme
 
-1. Open **[the theme file](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less)**. Stylus shows an install page.
+1. Open **[the theme file](https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.less)**. Stylus shows an install page.
 2. Click **Install style**.
 
 If you only see plain text, copy all of it, open Stylus > **Manage**, tick **as UserCSS**, click **Write new style**,
@@ -44,7 +44,7 @@ paste over what's there and save.
 
 1. If you already have the standalone Tabview YouTube Totara script, disable it. This userscript includes it, and two
    copies conflict.
-2. Open **[the userscript file](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.js)**. ScriptCat shows an install page.
+2. Open **[the userscript file](https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.js)**. ScriptCat shows an install page.
 3. Click **Install**.
 
 If you only see plain text, copy all of it, open the ScriptCat dashboard, create a new script, paste over what's there
@@ -71,7 +71,7 @@ Stylus and ScriptCat check for new versions on their own, and you can run their 
 Installing from the links above is all this needs.
 
 Each version is also listed under
-[Releases](https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/releases), with the file attached. Theme
+[Releases](https://github.com/The-Kaveman12/youtube-tabbed-catppuccin/releases), with the file attached. Theme
 releases are tagged `theme-v…` and userscript releases `userscript-v…`, because the two are numbered separately. To go
 back to an older version, install the file from its release and turn off updates for it.
 
@@ -105,7 +105,7 @@ is published than the copy bundled in the userscript.
 
 The tabbed sidebar (Info, Comments, Videos) is **Tabview YouTube Totara**, written by
 **CY Fung** ([cyfung1031](https://github.com/cyfung1031)). Version **5.1.1** is bundled in
-`youtube-catppuccin-consolidated.user.js` (Part 2), unmodified, under its MIT License, with its copyright notice
+`youtube-tabbed-catppuccin.user.js` (Part 2), unmodified, under its MIT License, with its copyright notice
 kept at the top of the bundled code. All tab functionality is CY Fung's work; this project only themes it and
 adjusts the layout around it.
 

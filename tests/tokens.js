@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const THEME = path.join(__dirname, '..', 'youtube-catppuccin-consolidated.user.less');
+const THEME = path.join(__dirname, '..', 'youtube-tabbed-catppuccin.user.less');
 const UA = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0', cookie: 'SOCS=CAI' };
 
 (async () => {

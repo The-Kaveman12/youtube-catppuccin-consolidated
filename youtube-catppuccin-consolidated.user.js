@@ -1,15 +1,15 @@
 // ==UserScript==
-// @name         YouTube Catppuccin Consolidated
-// @namespace    https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
-// @version      1.9.1
-// @description  Companion to the "YouTube Catppuccin Consolidated" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
+// @name         YouTube Tabbed Catppuccin
+// @namespace    https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
+// @version      1.9.2
+// @description  Companion to the "YouTube Tabbed Catppuccin" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       The-Kaveman12; Tabview YouTube Totara by CY Fung
 // @license      MIT
-// @icon         https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/assets/icon-128.png
-// @homepageURL  https://github.com/The-Kaveman12/youtube-catppuccin-consolidated
-// @supportURL   https://github.com/The-Kaveman12/youtube-catppuccin-consolidated/issues
-// @updateURL    https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.js
-// @downloadURL  https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.js
+// @icon         https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/assets/icon-128.png
+// @homepageURL  https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
+// @supportURL   https://github.com/The-Kaveman12/youtube-tabbed-catppuccin/issues
+// @updateURL    https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.js
+// @downloadURL  https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.js
 // @match        https://www.youtube.com/*
 // @exclude      /^https?://\w+\.youtube\.com\/live_chat.*$/
 // @exclude      /^https?://\S+\.(txt|png|jpg|jpeg|gif|xml|svg|manifest|log|ini)[^\/]*$/

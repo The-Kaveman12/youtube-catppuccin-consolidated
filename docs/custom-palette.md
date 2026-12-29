@@ -17,14 +17,14 @@ so keep using the original.
 
 ## 1. Make your copy
 
-1. On [the project page](https://github.com/The-Kaveman12/youtube-catppuccin-consolidated), click **Fork** at the top right.
+1. On [the project page](https://github.com/The-Kaveman12/youtube-tabbed-catppuccin), click **Fork** at the top right.
 2. Leave everything as it is and click **Create fork**.
 
 You're now looking at your own copy. Your username is in the address bar.
 
 ## 2. Open the theme for editing
 
-1. In your copy, click the file `youtube-catppuccin-consolidated.user.less`.
+1. In your copy, click the file `youtube-tabbed-catppuccin.user.less`.
 2. Click the **pencil** at the top right of the file.
 
 Do steps 3 and 4 before you save.
@@ -39,9 +39,9 @@ At the top of the file, select everything from the very first line down to and i
 @name My YouTube Theme
 @namespace https://github.com/YOUR-USERNAME
 @version 1.0.0
-@homepageURL https://github.com/YOUR-USERNAME/youtube-catppuccin-consolidated
-@updateURL https://raw.githubusercontent.com/YOUR-USERNAME/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
-@description My own color version of YouTube Catppuccin Consolidated.
+@homepageURL https://github.com/YOUR-USERNAME/youtube-tabbed-catppuccin
+@updateURL https://raw.githubusercontent.com/YOUR-USERNAME/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.less
+@description My own color version of YouTube Tabbed Catppuccin.
 @author Catppuccin, The-Kaveman12, YOUR-USERNAME
 @license MIT
 
@@ -186,7 +186,7 @@ Click **Commit changes** at the top right, then **Commit changes** again in the 
 2. Put your username into this address and open it:
 
    ```
-   https://raw.githubusercontent.com/YOUR-USERNAME/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less
+   https://raw.githubusercontent.com/YOUR-USERNAME/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.less
    ```
 
 3. Click **Install style**, then refresh YouTube.
@@ -207,7 +207,7 @@ once you save. When you're happy, copy your color block into the file on GitHub,
 When YouTube changes, the original theme gets fixes. To bring them into your version:
 
 1. Copy the parts you made, from steps 3 and 4, somewhere safe.
-2. Open [the original theme file](https://raw.githubusercontent.com/The-Kaveman12/youtube-catppuccin-consolidated/main/youtube-catppuccin-consolidated.user.less) and copy all of it.
+2. Open [the original theme file](https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.less) and copy all of it.
 3. Edit the file in your copy, delete everything in it, and paste.
 4. Repeat steps 3 and 4 of this guide with your saved parts, and set the `stockBackground` number to `0` again.
 5. Raise your `@version` number above the last one you used, and commit.
