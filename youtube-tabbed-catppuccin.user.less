@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name YouTube Tabbed Catppuccin
 @namespace https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
-@version 1.5.8
+@version 1.5.9
 @homepageURL https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
 @supportURL https://github.com/The-Kaveman12/youtube-tabbed-catppuccin/issues
 @updateURL https://raw.githubusercontent.com/The-Kaveman12/youtube-tabbed-catppuccin/main/youtube-tabbed-catppuccin.user.less
@@ -1557,6 +1557,11 @@
       &:not(.active):hover {
         background-color: fade(@surface0, 50%) !important;
       }
+      // The userscript lights these up under the pointer instead, when
+      // YouTube does so for its own buttons
+      &[data-ctp-light="touch"]:not(.active):hover {
+        background-color: var(--ytd-searchbox-legacy-button-color) !important;
+      }
     }
 
     // Rounded sidebar corners. Tabview 5.1.1 only rounds them when YouTube
@@ -1579,7 +1584,7 @@
         background-color: @surface0 !important;
         border-color: transparent !important;
 
-        &:hover {
+        &:hover:not(.ytSpecButtonShapeNextEnableLightTouchResponse) {
           background-color: @surface1 !important;
         }
       }
@@ -1615,7 +1620,7 @@
         color: @base;
         background-color: @accent;
 
-        &:hover {
+        &:hover:not(.ytSpecButtonShapeNextEnableLightTouchResponse) {
           background-color: darken(@accent, 5%);
         }
       }
@@ -1716,7 +1721,7 @@
               background-color: @surface0;
               white-space: nowrap;
 
-              &:hover {
+              &:not([data-ctp-light="touch"]):hover {
                 background-color: @surface1;
               }
 

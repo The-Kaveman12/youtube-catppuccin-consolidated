@@ -17,19 +17,142 @@ const check = (name, ok, detail = '') => {
 const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png') });
 
+// ----- Pointer light -----
+// What a button's light layer is showing, with the pointer where it is now
+const SHARE = 'ytd-watch-metadata #actions button[aria-label="Share"]';
+const lightOf = (page, sel) => page.evaluate((sel) => {
+  const el = [...document.querySelectorAll(sel)].find((e) => e.getClientRects().length);
+  // Our layer if it has one; the chat card also holds a hidden button of its own
+  const host = el?.querySelector(':scope > .ctp-light .ytLightTouchFeedbackShapeHost') || el?.querySelector('.ytLightTouchFeedbackShapeHost');
+  if (!host) return null;
+  const box = el.getBoundingClientRect(), h = host.getBoundingClientRect();
+  const css = (name) => getComputedStyle(host.querySelector('.ytLightTouchFeedbackShape' + name));
+  const num = (v) => Math.round(parseFloat(v) * 100) / 100;
+  const glow = css('HoverLight');
+  return { overlay: num(css('HoverOverlay').opacity), overlayColor: css('HoverOverlay').backgroundColor,
+    glow: num(glow.opacity), glowSize: num(parseFloat(glow.width) / h.height), glowX: num(h.left + parseFloat(glow.left)), glowY: num(h.top + parseFloat(glow.top)),
+    pressed: host.classList.contains('ytLightTouchFeedbackShapePressed'),
+    spread: Math.max(...[...host.querySelectorAll('.ytLightTouchFeedbackShapeTouchLight')].map((t) => (getComputedStyle(t).opacity > 0.01 ? parseFloat(getComputedStyle(t).width) : 0))),
+    background: getComputedStyle(el).backgroundColor, covers: h.width >= box.width - 1 && h.height >= box.height - 5 };
+}, sel);
+
+// Hovers and presses a control like a person would and compares it with Share
+async function lightsUpLikeShare(page, sel, name, { press = true } = {}) {
+  const look = async (target) => {
+    const loc = page.locator(target).locator('visible=true').first();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(700);
+    // Over the player, controls slide in and move the pill, so bring them up first
+    const where = await loc.boundingBox();
+    await page.mouse.move(where.x + where.width / 2, where.y - 150);
+    await page.waitForTimeout(600);
+    const b = await loc.boundingBox();
+    const rest = await lightOf(page, target);
+    const x = b.x + b.width * 0.3, y = b.y + b.height * 0.4;
+    await page.mouse.move(x, y, { steps: 3 });
+    await page.waitForTimeout(700);
+    const hover = await lightOf(page, target);
+    const out = { rest, hover, follows: !!hover && near(hover.glowX, x, 1.5) && near(hover.glowY, y, 1.5) };
+    if (press) {
+      await page.mouse.down();
+      await page.waitForTimeout(250);
+      out.down = await lightOf(page, target);
+      // Let go elsewhere, so nothing is clicked
+      await page.mouse.move(5, 5);
+      await page.mouse.up();
+      await page.waitForTimeout(2700);
+      out.after = await lightOf(page, target);
+    }
+    return out;
+  };
+  const own = await look(SHARE), ours = await look(sel);
+  const keys = ['overlay', 'overlayColor', 'glow', 'glowSize'];
+  const same = (a, b) => !!a && !!b && keys.every((k) => String(a[k]) === String(b[k]));
+  const show = (s) => s && keys.map((k) => s[k]).join(' ');
+  check(`${name}: dark at rest, glows on hover like Share`, ours.rest?.overlay === 0 && ours.rest?.glow === 0 && same(ours.hover, own.hover), `${show(ours.hover)} vs ${show(own.hover)}`);
+  check(`${name}: glow follows the pointer across the whole control`, own.follows && ours.follows && ours.hover?.covers);
+  check(`${name}: background no longer jumps on hover`, !!ours.hover && ours.hover.background === ours.rest.background, `${ours.rest?.background} > ${ours.hover?.background}`);
+  if (press) {
+    check(`${name}: press spreads light, then clears, like Share`, !!ours.down?.pressed && own.down.pressed && same(ours.down, own.down) && ours.down.spread > 0 && !ours.after.pressed && ours.after.spread === 0 && own.after.spread === 0,
+      `spread ${ours.down?.spread.toFixed(0)}px vs ${own.down.spread.toFixed(0)}px, after ${ours.after?.spread}`);
+  }
+}
+
+// The player's controls slide the pill up as they appear, so wake them first
+async function wakeControls(page) {
+  const b = await page.locator('#ctp-sb-pill').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y - 150);
+  await page.waitForTimeout(600);
+}
+
+async function pointerLight() {
+  const { browser, page, logs } = await open(watch(VIDEO));
+  try {
+    const tab = '#right-tabs .tab-btn[tyt-tab-content="#tab-videos"]';
+    await lightsUpLikeShare(page, tab, 'Videos tab');
+    await page.hover(tab);
+    await page.waitForTimeout(700);
+    await shot(page, 'light-tab');
+    await page.click(tab);
+    await page.waitForTimeout(500);
+    check('tab still switches when clicked', await page.evaluate((s) => document.querySelector(s).classList.contains('active'), tab));
+    await addSkipNotice(page);
+    await page.waitForTimeout(800);
+    await lightsUpLikeShare(page, '#ctp-sb-pill', 'SponsorBlock pill');
+    await wakeControls(page);
+    await page.hover('#ctp-sb-pill');
+    await page.waitForTimeout(700);
+    await shot(page, 'light-sponsorblock');
+    await addHype(page);
+    await page.waitForTimeout(3000);
+    await lightsUpLikeShare(page, 'ytd-watch-metadata #actions button[aria-label="Hype"]', 'Hype button');
+    const layers = await page.evaluate(() => [...document.querySelectorAll('[data-ctp-light]')].map((e) => e.querySelectorAll(':scope > .ctp-light').length));
+    check('each lit control has exactly one light layer', layers.length >= 4 && layers.every((n) => n === 1), layers.join(' '));
+    check('no errors from the light', !logs.length, logs.join(' | '));
+  } finally { await browser.close(); }
+}
+
+// Viewers YouTube hasn't given the pointer light keep the plain hover colours
+async function pointerLightOff() {
+  const { browser, page } = await open(watch(VIDEO), { light: false });
+  try {
+    await addSkipNotice(page);
+    await page.waitForTimeout(1500);
+    const state = () => page.evaluate(() => {
+      const of = (s) => { const e = document.querySelector(s); return { light: e.getAttribute('data-ctp-light'), glow: !!e.querySelector('.ytLightTouchFeedbackShapeHost'), rim: !!e.querySelector('.contribYtLightShapeStaticRimLight'), bg: getComputedStyle(e).backgroundColor }; };
+      return { pill: of('#ctp-sb-pill'), tab: of('#right-tabs [tyt-tab-content="#tab-videos"]'), share: of('ytd-watch-metadata #actions button[aria-label="Share"]') };
+    });
+    const rest = await state();
+    check('light off: no pointer light on our controls or YouTube\'s', !rest.pill.glow && !rest.tab.glow && !rest.share.glow);
+    check('light off: pill has the resting rim only if Share does', rest.pill.rim === rest.share.rim && !rest.tab.rim, `pill ${rest.pill.rim}, Share ${rest.share.rim}`);
+    await page.hover('#ctp-sb-pill');
+    await page.waitForTimeout(500);
+    const onPill = await state();
+    await page.hover('#right-tabs [tyt-tab-content="#tab-videos"]');
+    await page.waitForTimeout(500);
+    const onTab = await state();
+    check('light off: hover still changes the pill and tab colours', onPill.pill.bg !== rest.pill.bg && onTab.tab.bg !== rest.tab.bg);
+  } finally { await browser.close(); }
+}
+
+// YouTube can fill in the views and date late on a slow load
+const infoLineReady = (page) => page.waitForSelector('#tab-info[data-ctp-stats]', { state: 'attached', timeout: 20000 }).catch(() => {});
+
 async function normalVideo() {
   const { browser, page, logs } = await open(watch(VIDEO));
   try {
+    await infoLineReady(page);
     const s = await page.evaluate(() => ({
       scroll: [document.documentElement.scrollHeight, innerHeight],
       context: document.documentElement.getAttribute('data-ctp-page'),
       icons: [...document.querySelectorAll('link[rel*="icon"]')].map((l) => l.id),
       tabs: !!document.querySelector('#right-tabs #tab-info'),
       stats: document.querySelector('#tab-info')?.getAttribute('data-ctp-stats') || '',
-      primary: (() => { const p = document.querySelector('#primary.ytd-watch-flexy'); return [p.scrollHeight, p.clientHeight]; })(),
+      // Anything YouTube puts under the buttons (a merch shelf) is there to scroll to
+      primary: [document.querySelector('ytd-watch-metadata').getBoundingClientRect().bottom, document.querySelector('#primary.ytd-watch-flexy').getBoundingClientRect().bottom],
     }));
     check('page fits the window without scrolling', s.scroll[0] <= s.scroll[1], s.scroll.join('/'));
-    check('left column does not need to scroll at full height', s.primary[0] <= s.primary[1] + 1, s.primary.join('/'));
+    check('title and buttons fit without scrolling the left column', s.primary[0] <= s.primary[1] + 1, s.primary.join('/'));
     check('userscript page code runs despite the page CSP', s.context === 'page', 'context=' + s.context);
     check('custom favicon is the only icon', s.icons.length === 1 && s.icons[0] === 'yt-ctp-favicon', s.icons.join(','));
     check('Tabview tabs are present', s.tabs);
@@ -144,6 +267,7 @@ async function streamChatPill() {
     const s = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
     check('stream replay: page fits with chat closed', s[0] <= s[1], s.join('/'));
     await shot(page, 'stream-chat-closed');
+    await lightsUpLikeShare(page, '#teaser-carousel .ytVideoMetadataCarouselViewModelHost', 'chat pill');
     await page.click('#teaser-carousel');
     await page.waitForTimeout(2500);
     check('clicking the pill reopens the chat', await page.evaluate(() => document.querySelector('ytd-watch-flexy').getAttribute('tyt-chat') === '+'));
@@ -151,20 +275,25 @@ async function streamChatPill() {
 }
 
 // Hype only exists for signed-in viewers, so reproduce its data: a "Hype"
-// entry with the STAR_SHOOTING icon in the "..." menu's item list. It borrows
+// entry in the "..." menu's item list, with an icon name the row button can't
+// draw, as YouTube's can be. It borrows
 // the Report entry's action, which opens a dialog, to prove the action runs.
+function addHype(page) {
+  return page.evaluate(() => {
+    const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
+    const data = menu.data;
+    const report = data.items.find((i) => i.menuServiceItemRenderer?.icon?.iconType === 'FLAG');
+    const hype = JSON.parse(JSON.stringify(report));
+    hype.menuServiceItemRenderer.text = { runs: [{ text: 'Hype' }] };
+    hype.menuServiceItemRenderer.icon = { iconType: 'UNKNOWN_ICON' };
+    menu.data = Object.assign({}, data, { items: [hype, ...data.items] });
+  });
+}
+
 async function hypeButton() {
   const { browser, page } = await open(watch(VIDEO));
   try {
-    await page.evaluate(() => {
-      const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
-      const data = menu.data;
-      const report = data.items.find((i) => i.menuServiceItemRenderer?.icon?.iconType === 'FLAG');
-      const hype = JSON.parse(JSON.stringify(report));
-      hype.menuServiceItemRenderer.text = { runs: [{ text: 'Hype' }] };
-      hype.menuServiceItemRenderer.icon = { iconType: 'STAR_SHOOTING' };
-      menu.data = Object.assign({}, data, { items: [hype, ...data.items] });
-    });
+    await addHype(page);
     await page.waitForTimeout(3000);
     const btns = await actionButtons(page);
     const i = btns.findIndex((b) => b.label === 'Hype');
@@ -189,6 +318,7 @@ async function hypeButton() {
 async function infoLineLayouts() {
   const { browser, page } = await open(watch(process.env.VIDEO2 || 'Jhg45kqunuE'));
   try {
+    await infoLineReady(page);
     const stats = await page.evaluate(() => document.querySelector('#tab-info')?.getAttribute('data-ctp-stats') || '');
     const parts = stats.split('\u2022').map((t) => t.trim()).filter(Boolean);
     check('Info tab line reads views and date on the other layout too', parts.length === 2 && /view|watching/i.test(parts[0]), JSON.stringify(stats));
@@ -198,6 +328,22 @@ async function infoLineLayouts() {
 // SponsorBlock's skip notice, rebuilt with its real markup (checked against
 // SponsorBlock 6.1.7). Like SponsorBlock, it adds the container empty and
 // fills it a moment later.
+function addSkipNotice(page) {
+  return page.evaluate(async () => {
+    window.__sbClicks = 0;
+    const n = document.createElement('div');
+    n.className = 'sponsorSkipNoticeContainer';
+    n.id = 'sponsorSkipNoticeContainerTEST0';
+    document.querySelector('#movie_player').prepend(n);
+    await new Promise((r) => setTimeout(r, 300));
+    n.innerHTML = '<div class="sponsorSkipNoticeTableContainer"><table class="sponsorSkipObject sponsorSkipNotice"><tbody><tr><td>'
+      + '<span class="sponsorSkipMessage sponsorSkipObject">Skip Intermission?</span></td><td>'
+      + '<button id="sponsorSkipUnskipButtonTEST0" class="sponsorSkipObject sponsorSkipNoticeButton">Skip (Enter)</button></td>'
+      + '<td class="sponsorSkipObject sponsorSkipNoticeTimeLeft">5s</td></tr></tbody></table></div>';
+    n.querySelector('button').addEventListener('click', () => { window.__sbClicks++; });
+  });
+}
+
 async function sponsorBlockPill() {
   const { browser, page } = await open(watch(VIDEO));
   try {
@@ -209,19 +355,7 @@ async function sponsorBlockPill() {
       return { exists: true, label: p.textContent.trim(), h: r.height, right: Math.round(pr.right - r.right), icon: p.querySelector('path').getAttribute('d').slice(0, 6),
         bar: p.querySelector('.ctp-sb-bar').style.transform, noticeOpacity: n && getComputedStyle(n).opacity };
     });
-    await page.evaluate(async () => {
-      window.__sbClicks = 0;
-      const n = document.createElement('div');
-      n.className = 'sponsorSkipNoticeContainer';
-      n.id = 'sponsorSkipNoticeContainerTEST0';
-      document.querySelector('#movie_player').prepend(n);
-      await new Promise((r) => setTimeout(r, 300));
-      n.innerHTML = '<div class="sponsorSkipNoticeTableContainer"><table class="sponsorSkipObject sponsorSkipNotice"><tbody><tr><td>'
-        + '<span class="sponsorSkipMessage sponsorSkipObject">Skip Intermission?</span></td><td>'
-        + '<button id="sponsorSkipUnskipButtonTEST0" class="sponsorSkipObject sponsorSkipNoticeButton">Skip (Enter)</button></td>'
-        + '<td class="sponsorSkipObject sponsorSkipNoticeTimeLeft">5s</td></tr></tbody></table></div>';
-      n.querySelector('button').addEventListener('click', () => { window.__sbClicks++; });
-    });
+    await addSkipNotice(page);
     await page.waitForTimeout(800);
     let s = await pill();
     check('SponsorBlock prompt becomes a single pill', s.exists && s.label === 'Skip Intermission', JSON.stringify(s.label));
@@ -235,8 +369,24 @@ async function sponsorBlockPill() {
     s = await pill();
     check('bar follows the countdown', s.bar === 'scaleX(0.4)', s.bar);
 
+    await wakeControls(page);
     await page.click('#ctp-sb-pill');
     check('clicking the pill presses SponsorBlock\'s button', await page.evaluate(() => window.__sbClicks) === 1);
+    // The controls appearing mid-press slide the pill up
+    const hide = (on) => page.evaluate((on) => document.querySelector('#movie_player').classList.toggle('ytp-autohide', on), on);
+    const bottom = () => page.evaluate(() => getComputedStyle(document.getElementById('ctp-sb-pill')).bottom);
+    await hide(true);
+    await page.waitForTimeout(300);
+    const low = await page.locator('#ctp-sb-pill').boundingBox();
+    await page.mouse.move(low.x + 20, low.y + 30);
+    await hide(true);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await hide(false);
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    check('a press still counts if the pill would move during it', await page.evaluate(() => window.__sbClicks) === 2 && await bottom() === '76px', `then sits at ${await bottom()}`);
 
     // After an auto-skip SponsorBlock offers to undo it
     await page.evaluate(() => {
@@ -305,10 +455,32 @@ async function homeFilterBar() {
       check('toggle chip matches the chips beside it', near(s.toggle.h, all.h) && near(s.toggle.y, all.y) && near(s.toggle.x - (all.x + all.w), 12),
         `h ${s.toggle.h}/${all.h}, gap ${(s.toggle.x - (all.x + all.w)).toFixed(1)}`);
     }
+    // YouTube's chips don't react to the pointer, so the toggle mustn't either
+    const chipLook = async (sel) => {
+      const look = () => page.evaluate((s) => {
+        const c = document.querySelector(s);
+        const cs = getComputedStyle(c.querySelector('.ytChipShapeChip'));
+        return [cs.color, cs.backgroundColor, cs.borderRadius, cs.borderColor, cs.boxShadow, c.querySelector('.ytChipShapeChip').className].join(' ');
+      }, sel);
+      const b = await page.locator(sel).boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.waitForTimeout(400);
+      const hover = await look();
+      await page.mouse.down();
+      await page.waitForTimeout(400);
+      const down = await look();
+      await page.mouse.move(5, 500);
+      await page.mouse.up();
+      await page.waitForTimeout(600);
+      return { hover, down, after: await look() };
+    };
+    const ours = await chipLook('#ctp-chip-toggle');
     await shot(page, 'home-bar-collapsed');
 
     await page.click('#ctp-chip-toggle button');
     await page.waitForTimeout(500);
+    const own = await chipLook('ytd-browse[page-subtype="home"] #chips > yt-chip-cloud-chip-renderer:nth-of-type(3)');
+    check('toggle reacts to hover and press like the other chips', JSON.stringify(ours) === JSON.stringify(own), `${JSON.stringify(ours)} vs ${JSON.stringify(own)}`);
     s = await state();
     check('toggle expands to every filter except the custom feed', visible(s) === expected.join(', ') && s.toggle?.text === 'Show less', `${s.chips.length} chips | ${s.toggle?.text}`);
     const width = await page.evaluate(() => innerWidth);
@@ -382,6 +554,21 @@ async function openPausedFrom(page, logs, card, kind) {
     const ours = m?.rows.filter((r) => r.text === LABEL) || [], other = m?.rows.find((r) => r.text !== LABEL);
     check(`${kind}: menu has the entry once (${pass} opening)`, ours.length === 1, m?.rows.map((r) => r.text).join(', '));
     check(`${kind}: it lines up with YouTube's entries (${pass} opening)`, ours[0] && ours[0].h === other.h && ours[0].textX === other.textX && ours[0].textH === other.textH && ours[0].icon === other.icon && ours[0].icons === 1 && ours[0].inside && m.onScreen, JSON.stringify([ours[0], other, m?.onScreen]));
+    // Same colour under the pointer as the entry above it
+    const shade = async (text) => {
+      await page.locator('ytd-popup-container').getByText(text, { exact: true }).locator('visible=true').first().hover();
+      await page.waitForTimeout(500);
+      return page.evaluate((text) => {
+        const t = [...document.querySelectorAll('ytd-popup-container .ytListItemViewModelTitle, ytd-popup-container tp-yt-paper-item yt-formatted-string')].find((x) => x.getClientRects().length && x.textContent.trim() === text);
+        const out = [];
+        for (let e = t; e && !/POPUP|DROPDOWN|LIST-VIEW-MODEL/.test(e.tagName); e = e.parentElement) out.push(getComputedStyle(e).backgroundColor);
+        return [...new Set(out)].filter((c) => c !== 'rgba(0, 0, 0, 0)').join(' ') + (t.closest('.ytListItemViewModelHovered') ? ' + YouTube\'s hover class' : '');
+      }, text);
+    };
+    if (other && ours[0]) {
+      const [a, b] = [await shade(LABEL), await shade(other.text)];
+      check(`${kind}: it highlights like YouTube's entries (${pass} opening)`, a === b && !!a, `${a} vs ${b}`);
+    }
     if (pass === 'first') { await shot(page, `open-paused-menu-${kind}`); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
   }
   await page.locator('ytd-popup-container').getByText(LABEL, { exact: true }).locator('visible=true').first().click({ timeout: 5000 });
@@ -434,7 +621,7 @@ async function openPausedSearch() {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   // ONLY=<test name> runs a single group, e.g. ONLY=homeFilterBar npm test
-  const all = [normalVideo, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar, openPausedSuggested, openPausedSearch];
+  const all = [normalVideo, pointerLight, pointerLightOff, infoLineLayouts, shortWindow, streamChatPill, hypeButton, sponsorBlockPill, homeFilterBar, openPausedSuggested, openPausedSearch];
   for (const t of all.filter((t) => !process.env.ONLY || t.name === process.env.ONLY)) {
     console.log(`\n# ${t.name}`);
     try { await t(); } catch (e) { check(t.name + ' completed', false, e.message.split('\n')[0]); }

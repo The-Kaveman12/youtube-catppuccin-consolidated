@@ -14,6 +14,8 @@ the Catppuccin userstyle, a lavender accent theme, and Tabview YouTube Totara.
 - An accent-colored favicon and browser theme color.
 - A home page filter bar that starts collapsed (expand it with the "N more" chip), with custom feed chips hidden.
 - On videos that offer Hype, a Hype button beside Share and Save instead of an entry in the "…" menu.
+- The tabs, the chat and SponsorBlock pills and the Hype button light up under the pointer the way YouTube's own
+  buttons do, whenever YouTube has that turned on for you.
 - Shift-click a video, or choose "Open without playing" in its three-dot menu, to open its page with the video paused.
 - Optional: hide the voice search and Create buttons; keep YouTube's black background.
 
@@ -86,13 +88,14 @@ Then publish a release for the changed file, tagged `theme-v<version>` or `users
 cd tests
 npm install
 npm run setup    # downloads the test browser, once
-npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button, SponsorBlock pill, home filter bar, open without playing
+npm test         # page fits one screen, favicon, Tabview tabs, Info tab line, chat pill, Hype button, pointer light, SponsorBlock pill, home filter bar, open without playing
 npm run tokens   # checks the theme's colour variables against YouTube's current stylesheet
 ```
 
 The tests load real YouTube pages from your own connection. Run them sparingly (`ONLY=<group> npm test` runs one group): many runs in a short time can get your network flagged by Google for automated traffic, which stops comments loading in your normal browser too until the flag lifts.
 
 `npm test` uses two videos that can be swapped with `VIDEO=<id>` and `STREAM=<id of a stream replay with chat>`.
+The tests turn on YouTube's pointer light for the page (`pointerLightOff` covers it being off).
 The Hype check reproduces Hype's data, since YouTube only shows Hype to signed-in viewers. Screenshots are saved
 in `tests/output/`.
 

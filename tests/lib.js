@@ -50,13 +50,21 @@ async function requiredLib() {
   return requireCache;
 }
 
-async function open(url, { width = 1918, height = 960, scale = 1, theme = true, script = true, waitFor = 'ytd-watch-flexy' } = {}) {
+async function open(url, { width = 1918, height = 960, scale = 1, theme = true, script = true, waitFor = 'ytd-watch-flexy', light = true } = {}) {
   const browser = await firefox.launch();
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: 'en-US' });
   await context.addCookies([
     { name: 'SOCS', value: 'CAI', domain: '.youtube.com', path: '/' },
     { name: 'PREF', value: 'f6=400', domain: '.youtube.com', path: '/' },
   ]);
+  // YouTube decides per viewer whether buttons light up under the pointer, so
+  // set its own switch for it either way instead of taking what it serves
+  await context.route((u) => u.hostname === 'www.youtube.com' && /^\/(watch)?$/.test(u.pathname), async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/(\\?"webAdaptiveEnableLightTouchResponse\\?":)(true|false)/g, `$1${light}`);
+    return route.fulfill({ response, body });
+  });
   if (script) {
     const userscript = fs.readFileSync(SCRIPT, 'utf8');
     const lib = await requiredLib();

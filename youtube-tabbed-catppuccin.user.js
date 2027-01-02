@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Tabbed Catppuccin
 // @namespace    https://github.com/The-Kaveman12/youtube-tabbed-catppuccin
-// @version      1.9.3
+// @version      1.10.0
 // @description  Companion to the "YouTube Tabbed Catppuccin" Stylus theme: accent-colored favicon and theme-color, views/date in the Tabview Info tab, Hype button kept beside Share and Save, collapsible home filter bar, a minimal SponsorBlock skip pill, plus a bundled copy of Tabview YouTube Totara 5.1.1 (tabs for Info, Comments and Videos).
 // @author       The-Kaveman12; Tabview YouTube Totara by CY Fung
 // @license      MIT
@@ -29,7 +29,7 @@
 //   this can't read them the bar stays where it was.
 // - Hype beside Share and Save. On videos that offer it, Hype is an entry in
 //   the "..." menu; this turns it into a row button after Save, built from
-//   the entry's own text, icon and action, so YouTube draws and handles it
+//   the entry's own text and action, so YouTube draws and handles it
 //   like the buttons beside it (and still overflows it if space runs out).
 //
 // Runs in the page rather than the userscript sandbox (the bundled Tabview
@@ -163,7 +163,8 @@ function ctpPageMain() {
         menuItem: entry,
         topLevelButton: {
           buttonViewModel: {
-            iconName: r.icon?.iconType || 'STAR_SHOOTING',
+            // Not the entry's icon name: the button can't draw every one
+            iconName: 'STAR_SHOOTING',
             title: labelled ? label : undefined,
             onTap: { innertubeCommand: r.serviceEndpoint },
             accessibilityText: label,
@@ -257,6 +258,12 @@ function ctpPageMain() {
     }
     if (toggle.previousElementSibling !== scroller) scroller.after(toggle);
 
+    // Same classes as an unselected text chip, so it changes look when they do.
+    // (YouTube's chips have no hover or press light, so neither does this.)
+    const model = chips.find((c) => !c.hasAttribute('selected'))?.querySelector('.ytChipShapeChip.ytChipShapeOnlyTextPadding')?.className;
+    const face = toggle.querySelector('.ytChipShapeChip');
+    if (model && face.className !== model) face.className = model;
+
     const collapsed = bar.getAttribute('data-ctp-chips') === 'collapsed';
     const shown = chips.filter((c, i) => i === 0 || c.hasAttribute('selected')).length;
     const more = chips.filter((c) => !(c.hasAttribute('data-ctp-custom-feed') && !c.hasAttribute('selected'))).length - shown;
@@ -341,7 +348,7 @@ function ctpSponsorPill() {
         font: 500 14px/40px Roboto, Arial, sans-serif; color: var(--ctp-text, #fff);
         background: color-mix(in srgb, var(--ctp-surface0, #000) 90%, transparent);
         transition: bottom .1s cubic-bezier(.4, 0, 1, 1), background-color .2s; }
-      #${PILL_ID}:hover { background: var(--ctp-surface1, #333); }
+      #${PILL_ID}:not([data-ctp-light="touch"]):hover { background: var(--ctp-surface1, #333); }
       #${PILL_ID} svg { width: 24px; height: 24px; fill: currentColor; margin-right: -6px; }
       #${PILL_ID} .ctp-sb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
         background: var(--ctp-accent, #cba6f7); }
@@ -377,12 +384,23 @@ function ctpSponsorPill() {
       e.stopPropagation();
       notice?.querySelector('[id^="sponsorSkipUnskipButton"]')?.click();
     });
+    // The pill slides up as the player's controls appear. Hold it still during
+    // a press, or it can leave the pointer before the click lands.
+    pill.addEventListener('pointerdown', () => {
+      pill.style.bottom = getComputedStyle(pill).bottom;
+      const free = () => {
+        for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, free, true);
+        setTimeout(() => { pill.style.bottom = ''; }, 0);
+      };
+      for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, free, true);
+    });
     // SponsorBlock pauses its countdown while the pointer is over its notice
     const relay = (type) => () => notice?.querySelector('.sponsorSkipNoticeTableContainer')
       ?.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: player }));
     pill.addEventListener('mouseenter', relay('mouseover'));
     pill.addEventListener('mouseleave', relay('mouseout'));
     player.append(pill);
+    document.dispatchEvent(new CustomEvent('ctp-light'));
     return pill;
   }
 
@@ -455,6 +473,164 @@ function ctpSponsorPill() {
       safeSync();
     }
   }, 1000);
+}
+
+// YouTube's buttons light up under the pointer: a glow follows it, and a press
+// spreads light from where it landed. This gives the controls this script and
+// the theme add the same behaviour. The layer is a copy of the one in
+// YouTube's own Share button, so YouTube's stylesheet draws it and it has
+// whatever the page's buttons have: pointer light, only the resting rim light,
+// or nothing. Movement, sizes and timings are the ones YouTube uses.
+function ctpLight() {
+  'use strict';
+
+  const MODEL = 'ytd-watch-metadata #actions ytd-menu-renderer > * button.ytSpecButtonShapeNextTonal:not([class*="Segmented"])';
+  // The pills get the full layer; tabs aren't buttons, so no rim at rest
+  const PILLS = '#ctp-sb-pill, ytd-watch-flexy[tyt-chat="-"] #teaser-carousel .ytVideoMetadataCarouselViewModelHost';
+  const TABS = '#right-tabs .tab-btn[tyt-tab-content]';
+  const ATTR = 'data-ctp-light';   // "touch": pointer light, "static": rim only
+  const LAYER = 'ctp-light';
+  const FADE_MS = 2000;
+  const MIN_PRESS_MS = 300;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // The layer sits behind the control's label but above its background, which
+  // takes a stacking context. Hover is read from the control, not the layer.
+  function style() {
+    if (document.getElementById('ctp-light-style') || !document.head) return;
+    const s = document.createElement('style');
+    s.id = 'ctp-light-style';
+    s.textContent = `
+      [${ATTR}] { isolation: isolate; }
+      [${ATTR}]:not(#ctp-sb-pill) { position: relative; }
+      [${ATTR}] > .${LAYER} { position: absolute; inset: 0; margin: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+      .${LAYER}, .${LAYER} * { pointer-events: none !important; }
+      [${ATTR}]:hover > .${LAYER} .ytLightTouchFeedbackShapeHoverOverlay { opacity: 1; }
+      [${ATTR}]:hover > .${LAYER} .ytLightTouchFeedbackShapeHoverLight { opacity: .2; }
+      [${ATTR}] > .${LAYER} .ytLightTouchFeedbackShapePressed .ytLightTouchFeedbackShapeHoverLight { opacity: .35; }`;
+    document.head.append(s);
+  }
+
+  // YouTube's elements hide .className, and copies of them would try to draw
+  // themselves, so plain elements carry the same classes
+  function copy(el, rim) {
+    const out = document.createElement('div');
+    const names = (el.getAttribute('class') || '').split(/\s+/)
+      .filter((c) => c && c !== 'ytLightTouchFeedbackShapePressed' && (rim || !/StaticRimLight/.test(c)));
+    out.className = names.join(' ');
+    for (const child of el.children) {
+      if (rim || !/StaticWashLight/.test(child.getAttribute('class') || '')) out.append(copy(child, rim));
+    }
+    return out;
+  }
+
+  function dress(el, model, touch, rim) {
+    const mode = touch ? 'touch' : model && rim ? 'static' : '';
+    const old = el.querySelector(':scope > .' + LAYER);
+    if (!mode) {
+      old?.remove();
+      if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
+      return;
+    }
+    if (old && el.getAttribute(ATTR) === mode) return;
+    old?.remove();
+    const layer = copy(model, rim);
+    layer.classList.add(LAYER);
+    layer.setAttribute('aria-hidden', 'true');
+    el.append(layer);
+    el.setAttribute(ATTR, mode);
+  }
+
+  function update() {
+    // Keep what is there while YouTube redraws its buttons
+    const button = document.querySelector(MODEL);
+    if (!button) return;
+    style();
+    const model = button.querySelector(':scope > yt-light-shape');
+    const touch = !!model?.querySelector('.ytLightTouchFeedbackShapeHost');
+    for (const el of document.querySelectorAll(PILLS)) dress(el, model, touch, true);
+    for (const el of document.querySelectorAll(TABS)) dress(el, model, touch, false);
+  }
+
+  const lit = (e) => e.target instanceof Element && e.target.closest(`[${ATTR}="touch"]`);
+  const part = (el, name) => el.querySelectorAll(`:scope > .${LAYER} .ytLightTouchFeedbackShape${name}`);
+  const at = (el, e) => {
+    const r = part(el, 'Host')[0].getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+
+  function glow(e) {
+    const el = lit(e);
+    const light = el && part(el, 'HoverLight')[0];
+    if (!light) return;
+    const p = at(el, e);
+    light.style.left = p.x + 'px';
+    light.style.top = p.y + 'px';
+    light.style.width = light.style.height = p.h * 2.5 + 'px';
+  }
+
+  let pressed = null;
+  const fades = new WeakMap();
+
+  function press(e) {
+    const el = e.button === 0 && lit(e);
+    if (!el) return;
+    release();
+    const host = part(el, 'Host')[0];
+    const lights = part(el, 'TouchLight');
+    if (!lights.length) return;
+    // Two lights take turns, so a quick second press doesn't cut off the first
+    const turn = (+host.dataset.turn || 0) % lights.length;
+    host.dataset.turn = turn + 1;
+    const light = lights[turn];
+    clearTimeout(fades.get(light));
+    light.getAnimations().forEach((a) => a.cancel());
+    const p = at(el, e);
+    light.style.cssText = `left: ${p.x}px; top: ${p.y}px`;
+    host.classList.add('ytLightTouchFeedbackShapePressed');
+    const size = Math.max(p.w * 2, p.h * 8.5);
+    const frame = (part, opacity) => ({ width: size * part + 'px', height: size * part + 'px', opacity, offset: part });
+    const spread = still.matches ? null : light.animate([frame(0, 0.306), frame(0.25, 0.774), frame(0.6, 0.828), frame(1, 0.9)],
+      { duration: size / 408 * 1400, fill: 'forwards', easing: 'cubic-bezier(.17, .17, .1, 1)' });
+    pressed = { host, light, spread, since: Date.now() };
+  }
+
+  // Stop the light where it has got to, then let it fade
+  function release() {
+    if (!pressed) return;
+    const { host, light, spread, since } = pressed;
+    pressed = null;
+    host.classList.remove('ytLightTouchFeedbackShapePressed');
+    if (!spread) { light.style.cssText = ''; return; }
+    fades.set(light, setTimeout(() => {
+      const { width, height, opacity } = getComputedStyle(light);
+      Object.assign(light.style, { width, height, opacity });
+      spread.cancel();
+      void light.offsetWidth;
+      light.style.transition = `opacity ${FADE_MS}ms cubic-bezier(.25, 1, .5, 1)`;
+      light.style.opacity = '0';
+      fades.set(light, setTimeout(() => { light.style.cssText = ''; }, FADE_MS + 100));
+    }, Math.max(0, MIN_PRESS_MS - (Date.now() - since))));
+  }
+
+  const passive = { capture: true, passive: true };
+  // Entering doesn't always come with a move
+  window.addEventListener('pointerover', glow, passive);
+  window.addEventListener('pointermove', glow, passive);
+  window.addEventListener('pointerdown', press, passive);
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) window.addEventListener(type, release, passive);
+  window.addEventListener('blur', (e) => { if (e.target === window) release(); }, passive);
+  window.addEventListener('pointerout', (e) => {
+    if (pressed && !pressed.host.closest(`[${ATTR}]`)?.contains(e.relatedTarget)) release();
+  }, passive);
+
+  const tick = () => {
+    if (document.hidden || location.pathname !== '/watch') return;
+    try { update(); } catch (e) { console.error('[YouTube Catppuccin] button light update failed', e); }
+  };
+  // The SponsorBlock pill comes and goes; it asks for its layer as it appears
+  document.addEventListener('ctp-light', tick);
+  setInterval(tick, 1000);
 }
 
 // "Open without playing": Shift-click a video, or pick the entry in its
@@ -578,6 +754,12 @@ function ctpOpenPaused() {
     if (!title) return;
     title.textContent = LABEL;
     row.querySelector('svg').replaceWith(icon());
+    // YouTube highlights its rows from code, not with :hover
+    const face = row.querySelector('.ytListItemViewModelTappable');
+    const highlight = (on) => face?.classList.toggle('ytListItemViewModelHovered', on);
+    highlight(false);
+    row.addEventListener('pointerenter', () => highlight(true));
+    row.addEventListener('pointerleave', () => highlight(false));
     row.addEventListener('click', (e) => {
       e.stopPropagation();
       const video = picked;
@@ -704,7 +886,7 @@ function ctpOpenPaused() {
     console.error('[YouTube Catppuccin] could not create a Trusted Types policy', e);
   }
   try {
-    GM_addElement(document.head || root, 'script', { textContent: [ctpPageMain, ctpSponsorPill, ctpOpenPaused].map((f) => `try { (${f})(); } catch (e) { console.error('[YouTube Catppuccin] ${f.name} failed to start', e); }`).join('\n') });
+    GM_addElement(document.head || root, 'script', { textContent: [ctpPageMain, ctpLight, ctpSponsorPill, ctpOpenPaused].map((f) => `try { (${f})(); } catch (e) { console.error('[YouTube Catppuccin] ${f.name} failed to start', e); }`).join('\n') });
   } catch (e) {
     console.error('[YouTube Catppuccin] could not inject page code', e);
   }
